@@ -1,69 +1,84 @@
-import Image from "next/image";
+import Link from "next/link";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { buttonVariants } from "@/components/ui/button";
+import { EventsByDay } from "@/components/event-card";
+import { FilterBar } from "@/components/filter-bar";
+import { HolidayBanner } from "@/components/holiday-banner";
+import { ListSkeleton } from "@/components/page-header";
+import { getEvents, getMasjids, getObservances, getSpeakers, getTopics, KINDS } from "@/lib/data";
+import { one, uuidParam, type SearchParams } from "@/lib/params";
+import { requestTime, addDays, todayInZone } from "@/lib/time";
 
-export default function Home() {
+const DAYS_AHEAD = 28;
+
+export default function Home({ searchParams }: PageProps<"/">) {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="space-y-6">
+      <Suspense fallback={<div className="h-24 animate-pulse rounded-2xl bg-gold-soft" />}>
+        <NextHoliday />
+      </Suspense>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-heading text-3xl font-semibold tracking-tight sm:text-4xl">Upcoming talks</h1>
+          <p className="text-muted-foreground">The next four weeks across all our masjids.</p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        <Link href="/calendar" className={buttonVariants({ variant: "outline" })}>
+          Month view
+        </Link>
+      </div>
+      <Suspense fallback={<ListSkeleton />}>
+        <Upcoming searchParams={searchParams as SearchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function NextHoliday() {
+  await connection();
+  const today = todayInZone();
+  const occurrences = await getObservances(today, addDays(today, 400));
+  return <HolidayBanner today={today} occurrences={occurrences} />;
+}
+
+async function Upcoming({ searchParams }: { searchParams: SearchParams }) {
+  await connection();
+  const sp = await searchParams;
+  const today = todayInZone();
+  const [events, masjids, speakers, topics] = await Promise.all([
+    getEvents({
+      from: today,
+      to: addDays(today, DAYS_AHEAD),
+      masjid: uuidParam(sp.masjid),
+      speaker: uuidParam(sp.speaker),
+      topic: uuidParam(sp.topic),
+      kind: KINDS.some((k) => k.value === one(sp.kind)) ? one(sp.kind) : undefined,
+      includeCancelled: true,
+    }),
+    getMasjids(),
+    getSpeakers(),
+    getTopics(),
+  ]);
+  const now = requestTime();
+  const ahead = events.filter((e) => new Date(e.ends_at).getTime() >= now);
+  return (
+    <div className="space-y-5">
+      <FilterBar
+        filters={[
+          { name: "masjid", label: "Masjids", options: masjids.map((m) => ({ value: m.id, label: m.name })) },
+          { name: "speaker", label: "Speakers", options: speakers.map((s) => ({ value: s.id, label: [s.title, s.full_name].filter(Boolean).join(" ") })) },
+          { name: "topic", label: "Topics", options: topics.map((t) => ({ value: t.id, label: t.title })) },
+          { name: "kind", label: "Types", options: KINDS.map((k) => ({ value: k.value, label: k.label })) },
+        ]}
+      />
+      <EventsByDay
+        events={ahead}
+        empty={
+          <div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
+            No talks match in the next four weeks.
+          </div>
+        }
+      />
     </div>
   );
 }
