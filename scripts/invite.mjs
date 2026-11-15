@@ -15,7 +15,7 @@ if (!url || !key) {
   console.error("NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set.");
   process.exit(1);
 }
-const supabase = createClient(url, key, { auth: { persistSession: false } });
+const supabase = createClient(url, key, { db: { schema: "masjid_calendar" }, auth: { persistSession: false } });
 const address = email.trim().toLowerCase();
 const { error } = await supabase.from("organizer_invites").upsert({ email: address, role });
 if (error) {

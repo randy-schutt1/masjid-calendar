@@ -143,12 +143,15 @@ async function Month({ searchParams }: { searchParams: SearchParams }) {
                     <li key={e.id}>
                       <Link
                         href={`/talks/${e.id}`}
-                        className="flex items-center gap-1 truncate rounded px-1 py-0.5 hover:bg-muted"
-                        title={`${formatTime(e.starts_at)} ${e.title} — ${e.masjid?.name ?? ""}`}
+                        className="block rounded border-l-2 px-1 py-0.5 hover:bg-muted"
+                        style={{ borderColor: e.masjid?.color }}
+                        title={`${formatTime(e.starts_at)} ${e.title} — ${e.speaker?.full_name ?? "speaker TBA"}, ${e.masjid?.name ?? ""}`}
                       >
-                        <span className="size-1.5 shrink-0 rounded-full" style={{ background: e.masjid?.color }} />
-                        <span className="tabular-nums text-muted-foreground">{formatTime(e.starts_at).replace(":00", "")}</span>
-                        <span className="truncate">{e.title}</span>
+                        <span className="flex items-center gap-1">
+                          <span className="tabular-nums text-muted-foreground">{formatTime(e.starts_at).replace(":00", "")}</span>
+                          <span className="truncate font-semibold">{e.speaker?.full_name ?? "TBA"}</span>
+                        </span>
+                        <span className="block truncate text-muted-foreground">{e.title}</span>
                       </Link>
                     </li>
                   ))}

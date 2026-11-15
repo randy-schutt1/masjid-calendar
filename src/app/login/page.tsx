@@ -8,7 +8,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <div className="mx-auto mt-6 max-w-sm rounded-2xl border bg-card p-6 shadow-sm sm:mt-12">
       <h1 className="font-heading mb-1 text-2xl font-semibold">Organizer sign in</h1>
-      <p className="mb-5 text-sm text-muted-foreground">No password needed — we’ll email you a link. Visitors don’t need an account to see the schedule.</p>
+      <p className="mb-5 text-sm text-muted-foreground">Use the Google account or email address you were invited with. Visitors don’t need an account to see the schedule.</p>
       <Suspense>
         <Form searchParams={searchParams as SearchParams} />
       </Suspense>

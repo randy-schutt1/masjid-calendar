@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOrganizer } from "@/lib/auth";
 import { ENTITIES, isEntityKey, type EntityKey } from "@/lib/entities";
-import { isIsoDate, zonedToUtc } from "@/lib/time";
+import { isIsoDate, timeInZone, zonedToUtc } from "@/lib/time";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; message?: string };
 
@@ -96,18 +96,15 @@ export async function deleteTalk(id: string): Promise<FormState> {
 
 export type Conflict = { id: string; title: string; starts_at: string; ends_at: string; reason: "speaker" | "masjid"; masjid: string | null; speaker: string | null };
 
-/** Talks that overlap the proposed one (same speaker anywhere, or same masjid). Soft warning only. */
-export async function findConflicts(input: { date: string; start: string; end: string; speaker_id: string; masjid_id: string; exclude?: string | null }): Promise<Conflict[]> {
-  const { supabase } = await requireOrganizer();
-  if (!isIsoDate(input.date) || !/^\d{2}:\d{2}$/.test(input.start) || !/^\d{2}:\d{2}$/.test(input.end) || input.end <= input.start) return [];
-  if (!z.guid().safeParse(input.masjid_id).success) return [];
-  const speaker = z.guid().safeParse(input.speaker_id).success ? input.speaker_id : null;
+type Supabase = Awaited<ReturnType<typeof requireOrganizer>>["supabase"];
+
+async function conflictsFor(supabase: Supabase, startsAt: Date, endsAt: Date, speakerId: string | null, masjidId: string, exclude: string | null): Promise<Conflict[]> {
   const { data, error } = await supabase.rpc("event_conflicts", {
-    p_starts_at: zonedToUtc(input.date, input.start).toISOString(),
-    p_ends_at: zonedToUtc(input.date, input.end).toISOString(),
-    p_speaker_id: speaker,
-    p_masjid_id: input.masjid_id,
-    p_exclude_id: input.exclude && z.guid().safeParse(input.exclude).success ? input.exclude : null,
+    p_starts_at: startsAt.toISOString(),
+    p_ends_at: endsAt.toISOString(),
+    p_speaker_id: speakerId,
+    p_masjid_id: masjidId,
+    p_exclude_id: exclude,
   });
   if (error || !data?.length) return [];
   const rows = data as { id: string; title: string; starts_at: string; ends_at: string; masjid_id: string; speaker_id: string | null; reason: "speaker" | "masjid" }[];
@@ -124,6 +121,103 @@ export async function findConflicts(input: { date: string; start: string; end: s
     masjid: masjids?.find((m) => m.id === r.masjid_id)?.name ?? null,
     speaker: speakers?.find((s) => s.id === r.speaker_id)?.full_name ?? null,
   }));
+}
+
+/** Talks that overlap the proposed one (same speaker anywhere, or same masjid). Soft warning only. */
+export async function findConflicts(input: { date: string; start: string; end: string; speaker_id: string; masjid_id: string; exclude?: string | null }): Promise<Conflict[]> {
+  const { supabase } = await requireOrganizer();
+  if (!isIsoDate(input.date) || !/^\d{2}:\d{2}$/.test(input.start) || !/^\d{2}:\d{2}$/.test(input.end) || input.end <= input.start) return [];
+  if (!z.guid().safeParse(input.masjid_id).success) return [];
+  const speaker = z.guid().safeParse(input.speaker_id).success ? input.speaker_id : null;
+  const exclude = input.exclude && z.guid().safeParse(input.exclude).success ? input.exclude : null;
+  return conflictsFor(supabase, zonedToUtc(input.date, input.start), zonedToUtc(input.date, input.end), speaker, input.masjid_id, exclude);
+}
+
+// ------------------------------------------------- schedule board quick edits
+
+export type QuickResult = { ok: boolean; error?: string; conflicts?: Conflict[] };
+
+const guidOrNull = z.union([z.guid(), z.literal(""), z.null()]).transform((v) => v || null);
+
+/** Puts a different speaker (or nobody) on a talk. */
+export async function assignSpeaker(eventId: string, speakerId: string | null): Promise<QuickResult> {
+  const { supabase } = await requireOrganizer();
+  const ids = z.object({ eventId: z.guid(), speakerId: guidOrNull }).safeParse({ eventId, speakerId });
+  if (!ids.success) return { ok: false, error: "Unknown talk or speaker." };
+  const { data, error } = await supabase
+    .from("events")
+    .update({ speaker_id: ids.data.speakerId })
+    .eq("id", ids.data.eventId)
+    .select("id, masjid_id, speaker_id, starts_at, ends_at")
+    .single();
+  if (error) return { ok: false, error: error.message };
+  const conflicts = data.speaker_id
+    ? (await conflictsFor(supabase, new Date(data.starts_at), new Date(data.ends_at), data.speaker_id, data.masjid_id, data.id)).filter((c) => c.reason === "speaker")
+    : [];
+  return { ok: true, conflicts };
+}
+
+/** Fills one occurrence of a recurring slot with a speaker. */
+export async function fillSlot(slotId: string, date: string, speakerId: string): Promise<QuickResult> {
+  const { supabase } = await requireOrganizer();
+  const ids = z.object({ slotId: z.guid(), speakerId: z.guid(), date: z.string().refine(isIsoDate) }).safeParse({ slotId, speakerId, date });
+  if (!ids.success) return { ok: false, error: "Unknown slot, date or speaker." };
+  const { data: slot } = await supabase.from("recurring_slots").select("*").eq("id", slotId).maybeSingle();
+  if (!slot) return { ok: false, error: "That recurring slot no longer exists." };
+  const startsAt = zonedToUtc(date, String(slot.start_time).slice(0, 5));
+  const endsAt = new Date(startsAt.getTime() + slot.duration_min * 60_000);
+  const { data, error } = await supabase
+    .from("events")
+    .insert({
+      masjid_id: slot.masjid_id,
+      speaker_id: speakerId,
+      slot_id: slot.id,
+      slot_date: date,
+      title: slot.label,
+      kind: slot.kind,
+      starts_at: startsAt.toISOString(),
+      ends_at: endsAt.toISOString(),
+      status: "confirmed",
+    })
+    .select("id")
+    .single();
+  if (error) return { ok: false, error: error.code === "23505" ? "That slot was already filled." : error.message };
+  const conflicts = (await conflictsFor(supabase, startsAt, endsAt, speakerId, slot.masjid_id, data.id)).filter((c) => c.reason === "speaker");
+  return { ok: true, conflicts };
+}
+
+/** Moves a talk to another day, keeping its time of day and length. */
+export async function moveTalk(eventId: string, newDate: string): Promise<QuickResult> {
+  const { supabase } = await requireOrganizer();
+  if (!z.guid().safeParse(eventId).success || !isIsoDate(newDate)) return { ok: false, error: "Unknown talk or date." };
+  const { data: e } = await supabase.from("events").select("*").eq("id", eventId).maybeSingle();
+  if (!e) return { ok: false, error: "That talk no longer exists." };
+  const startsAt = zonedToUtc(newDate, timeInZone(new Date(e.starts_at)));
+  const endsAt = new Date(startsAt.getTime() + (new Date(e.ends_at).getTime() - new Date(e.starts_at).getTime()));
+  // A talk moved off its recurring slot's date no longer fills that slot.
+  const keepsSlot = e.slot_id && e.slot_date === newDate;
+  const { error } = await supabase
+    .from("events")
+    .update({ starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(), ...(keepsSlot ? {} : { slot_id: null, slot_date: null }) })
+    .eq("id", eventId);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, conflicts: await conflictsFor(supabase, startsAt, endsAt, e.speaker_id, e.masjid_id, e.id) };
+}
+
+/** Swaps the speakers of two talks. */
+export async function swapSpeakers(eventA: string, eventB: string): Promise<QuickResult> {
+  const { supabase } = await requireOrganizer();
+  if (!z.guid().safeParse(eventA).success || !z.guid().safeParse(eventB).success || eventA === eventB) return { ok: false, error: "Pick two different talks." };
+  const { data } = await supabase.from("events").select("id, speaker_id").in("id", [eventA, eventB]);
+  const a = data?.find((r) => r.id === eventA);
+  const b = data?.find((r) => r.id === eventB);
+  if (!a || !b) return { ok: false, error: "One of those talks no longer exists." };
+  const [r1, r2] = await Promise.all([
+    supabase.from("events").update({ speaker_id: b.speaker_id }).eq("id", a.id),
+    supabase.from("events").update({ speaker_id: a.speaker_id }).eq("id", b.id),
+  ]);
+  if (r1.error || r2.error) return { ok: false, error: (r1.error ?? r2.error)!.message };
+  return { ok: true };
 }
 
 // -------------------------------------------------------------- Islamic dates
@@ -160,7 +254,7 @@ export async function inviteOrganizer(_prev: FormState, formData: FormData): Pro
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { error } = await supabase.from("organizer_invites").upsert(parsed.data);
   if (error) return { error: error.message };
-  return { ok: true, message: `Invited ${parsed.data.email}. They can sign in with that address now.` };
+  return { ok: true, message: `Invited ${parsed.data.email}. Send them ${"the site’s /login page"}: they can use “Continue with Google” (if it’s a Google account) or an email link.` };
 }
 
 export async function revokeInvite(email: string): Promise<FormState> {

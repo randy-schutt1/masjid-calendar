@@ -7,6 +7,11 @@ import { getSession } from "@/lib/auth";
 import { signOut } from "./actions";
 import { AdminNav } from "./admin-nav";
 
+// Signed-in, per-request pages: opt out of Next's instant-navigation
+// validation. In 16.4 dev, replaying that validation's warning crashed
+// hydration of the schedule board ("reading 'apply'" in resolveErrorDev).
+export const instant = false;
+
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
     <div className="space-y-6">

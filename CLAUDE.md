@@ -11,8 +11,16 @@ account; invited organizers sign in by email link and edit.
 - Supabase (Postgres + Auth magic link) via `@supabase/ssr`. Deploy: Vercel.
 - Port **3038**. `./start.sh` starts local Supabase (if `.env.local` points at it) and `next dev`.
 
+## Deployment
+- **Live:** https://masjid-calendar.vercel.app (Vercel project `masjid-calendar`, team brightwaveai-7821's projects). Deployed with the CLI (`vercel deploy --prod`); the project is not connected to GitHub, so pushing does not deploy.
+- **Database:** Supabase project `brriajiqqbzyqjkxtotq` ("Personal Projects"), **shared with other apps**. Everything lives in schema `masjid_calendar`; never create objects in `public` (it already has unrelated `speakers`, `series`, `topics` tables and an `on_auth_user_created` trigger). The migration appends `masjid_calendar` to `pgrst.db_schemas` and must never overwrite that list.
+- **Applying migrations to the shared project:** `supabase db push` refuses (the remote history has other apps' versions). Dry-run in a transaction with `rollback`, then apply with `supabase db query --linked -f` inside `begin/commit`, then `supabase migration repair --linked --status applied <version>`.
+- **Auth URLs are project-wide:** leave Site URL alone (other apps use it); only add `https://masjid-calendar.vercel.app/auth/callback` to Redirect URLs.
+- Vercel env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_TIME_ZONE=America/New_York`, `NEXT_PUBLIC_SITE_NAME`. The service role key is not on Vercel; only `scripts/invite.mjs` uses it, locally.
+- After each deploy: `node e2e/update-live.mjs` (WebKit; makes one extra production deployment).
+
 ## Layout
-- `supabase/migrations/` — schema, RLS, grants. `supabase/seed.sql` — Islamic observances + demo data.
+- `supabase/migrations/` — schema `masjid_calendar`, RLS, grants, Islamic observances. `supabase/seed.sql` — demo data for local only.
 - `src/lib/hijri.ts` — Umm al-Qura via `Intl` (`islamic-umalqura`), no dependency. `observancesBetween()` applies organizer offsets.
 - `src/lib/recurrence.ts` — recurring slots expanded on the fly; filling one creates an `events` row with `slot_id` + `slot_date`.
 - `src/lib/time.ts` — calendar dates are `YYYY-MM-DD` strings in `NEXT_PUBLIC_TIME_ZONE`; `zonedToUtc()` handles DST.
@@ -28,7 +36,7 @@ account; invited organizers sign in by email link and edit.
 - **Use `z.guid()` not `z.string().uuid()`** — zod 4's uuid() rejects non-RFC variant digits (the seed IDs).
 
 ## Always fresh on a phone (Workspace Principle 7)
-No service worker, no offline copy. The build name (`VERCEL_DEPLOYMENT_ID`, else commit SHA, else `BUILD_ID`) is baked in as `NEXT_PUBLIC_BUILD`, exposed in `<meta name="app-build">` and served uncached at `/version.json`. `src/components/keep-current.tsx` checks on coming to the front and reloads once, never while a form has edits. Proof: `npm run test:update` (WebKit, iPhone profile, 10 checks). Re-run it against the live site after deploy.
+No service worker, no offline copy. The build name (`VERCEL_DEPLOYMENT_ID`, else commit SHA, else `BUILD_ID`) is baked in as `NEXT_PUBLIC_BUILD`, exposed in `<meta name="app-build">` and served uncached at `/version.json`. `src/components/keep-current.tsx` checks on coming to the front and reloads once, never while a form has edits. Proof: `npm run test:update` (WebKit, iPhone profile, 10 checks). Live proof: `node e2e/update-live.mjs` (passed 2026-11-15).
 
 ## Commands
 - `npm test` — unit tests (Hijri, recurrence, DST, iCal)
