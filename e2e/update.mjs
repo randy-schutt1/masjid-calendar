@@ -1,0 +1,101 @@
+// Proves an open copy of the app moves to a newly published build by itself
+// (Workspace Principle 7): in WebKit on an iPhone profile, without closing the
+// app, with one reload, never while something is typed, never a blank page.
+//
+//   node e2e/update.mjs            (builds and serves on port 3039; ~2 minutes)
+//
+// It rebuilds .next three times with different build names, restarting
+// `next start` each time as a deployment would. Never point it at the live site.
+import { webkit, devices } from "playwright";
+import { execSync, spawn } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const PORT = 3039;
+const url = `http://localhost:${PORT}`;
+let server;
+let failed = 0;
+const check = (name, ok, detail = "") => {
+  if (!ok) failed++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`);
+};
+
+async function publish(build) {
+  if (server) {
+    server.kill("SIGTERM");
+    await new Promise((r) => server.once("exit", r));
+  }
+  execSync("npx next build", { stdio: "pipe", env: { ...process.env, BUILD_ID: build } });
+  server = spawn("npx", ["next", "start", "-p", String(PORT)], { stdio: "pipe", env: { ...process.env, BUILD_ID: build } });
+  for (let i = 0; i < 100; i++) {
+    try {
+      const res = await fetch(`${url}/version.json`);
+      if (res.ok && (await res.json()).build === build) return;
+    } catch {}
+    await sleep(200);
+  }
+  throw new Error(`server for ${build} did not come up`);
+}
+
+const browser = await webkit.launch();
+const context = await browser.newContext({ ...devices["iPhone 14"] });
+const page = await context.newPage();
+const runningBuild = () => page.locator('meta[name="app-build"]').getAttribute("content").catch(() => null);
+const mark = () => page.evaluate(() => { window.sameLoad = true; });
+const sameLoad = () => page.evaluate(() => window.sameLoad === true).catch(() => false);
+const heading = () => page.locator("h1").first().textContent({ timeout: 8000 }).catch(() => null);
+// What iOS does when a Home Screen app comes back from behind another app.
+const toFront = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))).catch(() => {});
+const until = async (test, ms = 10000) => {
+  for (const end = Date.now() + ms; Date.now() < end; ) {
+    if (await test()) return true;
+    await sleep(200);
+  }
+  return false;
+};
+
+try {
+  const stamp = Date.now();
+  const [one, two, three] = ["one", "two", "three"].map((n) => `e2e-${n}-${stamp}`);
+
+  await publish(one);
+  await page.goto(url);
+  await mark();
+  check("first visit shows the app on the published build", (await heading()) !== null && (await runningBuild()) === one, await runningBuild());
+  check("nothing of the app is kept on the device", await page.evaluate(async () => (await navigator.serviceWorker?.getRegistrations?.() ?? []).length === 0 && (await caches.keys()).length === 0));
+  await toFront();
+  await sleep(1500);
+  check("brought to the front with nothing new: no reload", await sameLoad());
+
+  await publish(two);
+  await sleep(1000);
+  check("a new build is published while the app is open: nothing changes by itself", (await sameLoad()) && (await runningBuild()) === one);
+  await toFront();
+  check("brought to the front: the new build takes over", await until(async () => (await runningBuild()) === two), await runningBuild());
+  check("it reloaded once and is not blank", !(await sameLoad()) && (await heading()) !== null);
+  await mark();
+  await toFront();
+  await sleep(1500);
+  check("brought to the front again: no second reload", await sameLoad());
+
+  // Something typed into a form must never be thrown away.
+  await page.goto(`${url}/login`);
+  await page.fill('input[name="email"]', "half-typed@");
+  await mark();
+  await publish(three);
+  await toFront();
+  await sleep(3000);
+  check("with something typed into a form: no reload", (await sameLoad()) && (await page.inputValue('input[name="email"]')) === "half-typed@");
+  await page.getByRole("link", { name: "Upcoming" }).click();
+  await page.waitForURL(`${url}/`);
+  await toFront();
+  check("once the form is left: the new build takes over", await until(async () => (await runningBuild()) === three), await runningBuild());
+  check("and the page is not blank", (await heading()) !== null);
+} catch (e) {
+  failed++;
+  console.log("FAIL  ", e.message);
+} finally {
+  await browser.close();
+  server?.kill("SIGTERM");
+}
+console.log(failed ? `\n${failed} check(s) failed` : "\nAll checks passed");
+process.exit(failed ? 1 : 0);

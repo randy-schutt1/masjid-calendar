@@ -1,0 +1,55 @@
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { ListSkeleton, PageHeader } from "@/components/page-header";
+import { getSession } from "@/lib/auth";
+import { InviteForm, RevokeButton } from "./invite-form";
+
+export const metadata = { title: "Organizers" };
+
+export default function OrganizersPage() {
+  return (
+    <div className="max-w-3xl">
+      <PageHeader title="Organizers" subtitle="People who can add masjids, speakers and talks. They sign in with an emailed link." />
+      <Suspense fallback={<ListSkeleton rows={2} />}>
+        <Content />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Content() {
+  await connection();
+  const { supabase, organizer } = await getSession();
+  if (organizer?.role !== "admin") return <p className="text-muted-foreground">Only admins can manage organizers.</p>;
+  const [{ data: organizers }, { data: invites }] = await Promise.all([
+    supabase.from("organizers").select("*").order("email"),
+    supabase.from("organizer_invites").select("*").order("email"),
+  ]);
+  const joined = new Set((organizers ?? []).map((o) => o.email));
+  const pending = (invites ?? []).filter((i) => !joined.has(i.email));
+  return (
+    <div className="space-y-6">
+      <div className="rounded-xl border bg-card p-5">
+        <InviteForm />
+      </div>
+      <ul className="divide-y rounded-xl border bg-card">
+        {(organizers ?? []).map((o) => (
+          <li key={o.user_id} className="flex items-center justify-between gap-3 p-3 text-sm">
+            <span>
+              <span className="font-medium">{o.email}</span> <span className="text-muted-foreground">· {o.role}</span>
+            </span>
+            {o.user_id !== organizer.user_id ? <RevokeButton email={o.email} /> : <span className="text-xs text-muted-foreground">You</span>}
+          </li>
+        ))}
+        {pending.map((i) => (
+          <li key={i.email} className="flex items-center justify-between gap-3 p-3 text-sm">
+            <span>
+              <span className="font-medium">{i.email}</span> <span className="text-muted-foreground">· {i.role} · invited, hasn’t signed in yet</span>
+            </span>
+            <RevokeButton email={i.email} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

@@ -1,0 +1,57 @@
+import { connection } from "next/server";
+import Link from "next/link";
+import { Suspense } from "react";
+import { ListSkeleton } from "@/components/page-header";
+import { buttonVariants } from "@/components/ui/button";
+import { getSession } from "@/lib/auth";
+import { signOut } from "./actions";
+import { AdminNav } from "./admin-nav";
+
+export default function AdminLayout({ children }: LayoutProps<"/admin">) {
+  return (
+    <div className="space-y-6">
+      <Suspense fallback={<ListSkeleton rows={3} />}>
+        <Guard>{children}</Guard>
+      </Suspense>
+    </div>
+  );
+}
+
+async function Guard({ children }: { children: React.ReactNode }) {
+  await connection();
+  const { organizer, email } = await getSession();
+  if (!email) {
+    return (
+      <p>
+        Please <Link href="/login?next=/admin" className="text-primary underline">sign in</Link>.
+      </p>
+    );
+  }
+  if (!organizer) {
+    return (
+      <div className="mx-auto max-w-md rounded-2xl border bg-card p-6 text-center">
+        <h1 className="font-heading text-2xl font-semibold">Not an organizer yet</h1>
+        <p className="mt-2 text-muted-foreground">
+          You’re signed in as <strong className="text-foreground">{email}</strong>, but this address hasn’t been invited. Ask an admin to add you.
+        </p>
+        <form action={signOut} className="mt-4">
+          <button className={buttonVariants({ variant: "outline" })}>Sign out</button>
+        </form>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+        <AdminNav isAdmin={organizer.role === "admin"} />
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <span className="hidden sm:inline">{email}</span>
+          <form action={signOut}>
+            <button className="text-primary hover:underline">Sign out</button>
+          </form>
+        </div>
+      </div>
+      {children}
+    </>
+  );
+}
