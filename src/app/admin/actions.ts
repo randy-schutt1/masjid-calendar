@@ -252,11 +252,29 @@ export async function inviteOrganizer(_prev: FormState, formData: FormData): Pro
     .object({ email: z.string().trim().toLowerCase().email("Enter an email address"), role: z.enum(["organizer", "admin"]) })
     .safeParse(formObject(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const { error } = await supabase.from("organizer_invites").upsert(parsed.data);
+  const { data, error } = await supabase.rpc("grant_organizer", { p_email: parsed.data.email, p_role: parsed.data.role });
   if (error) return { error: error.message };
-  return { ok: true, message: `Invited ${parsed.data.email}. Send them ${"the site’s /login page"}: they can use “Continue with Google” (if it’s a Google account) or an email link.` };
+  const as = parsed.data.role === "admin" ? "an admin" : "an organizer";
+  return {
+    ok: true,
+    message:
+      data === "active"
+        ? `${parsed.data.email} is ${as} now. They already have an account, so it works right away (they may need to refresh the page).`
+        : `Invited ${parsed.data.email} as ${as}. Send them the sign-in page — they can use Continue with Google or an email link.`,
+  };
 }
 
+/** Changes someone's role (organizer or admin); takes effect immediately. */
+export async function setOrganizerRole(email: string, role: "organizer" | "admin"): Promise<FormState> {
+  const { supabase, organizer } = await requireOrganizer();
+  if (organizer.role !== "admin") return { error: "Only admins can change roles." };
+  if (!["organizer", "admin"].includes(role)) return { error: "Unknown role." };
+  const { error } = await supabase.rpc("grant_organizer", { p_email: email, p_role: role });
+  if (error) return { error: error.message };
+  return { ok: true };
+}
+
+/** Withdraws an invitation and removes that person's organizer access. */
 export async function revokeInvite(email: string): Promise<FormState> {
   const { supabase, organizer } = await requireOrganizer();
   if (organizer.role !== "admin") return { error: "Only admins can change organizers." };
