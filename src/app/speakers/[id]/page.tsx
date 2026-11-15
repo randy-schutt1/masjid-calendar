@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { getFeedToken } from "@/lib/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -22,10 +23,11 @@ async function Speaker({ params }: { params: Promise<{ id: string }> }) {
   if (!isUuid(id)) notFound();
   await connection();
   const today = todayInZone();
-  const [speaker, upcoming, past] = await Promise.all([
+  const [speaker, upcoming, past, feedToken] = await Promise.all([
     getSpeaker(id),
     getEvents({ from: today, to: addDays(today, 180), speaker: id, includeCancelled: true }),
     getEvents({ from: addDays(today, -180), to: addDays(today, -1), speaker: id }),
+    getFeedToken(),
   ]);
   if (!speaker) notFound();
   return (
@@ -34,7 +36,7 @@ async function Speaker({ params }: { params: Promise<{ id: string }> }) {
         <PageHeader
           title={speaker.full_name}
           subtitle={[speaker.title, speaker.languages.join(" · ")].filter(Boolean).join(" — ")}
-          actions={<a href={`/api/ical?speaker=${speaker.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>Subscribe</a>}
+          actions={<a href={`/api/ical?token=${feedToken}&speaker=${speaker.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>Subscribe</a>}
         />
         <h2 className="mb-3 font-semibold">Upcoming</h2>
         <EventsByDay events={upcoming} empty={<p className="text-muted-foreground">No upcoming talks.</p>} />

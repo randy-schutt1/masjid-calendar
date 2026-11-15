@@ -1,18 +1,27 @@
-// Read queries. Public pages use the anon client (no session); RLS lets anyone
-// read the schedule, and speakers' contact details only via the admin client.
+// Read queries. The calendar is private: by default they run as the signed-in
+// visitor (RLS lets only organizers and linked speakers read). The calendar
+// feed passes its own client carrying a private feed token.
 
 import "server-only";
 import { createClient as createSupabase } from "@supabase/supabase-js";
+import { createClient } from "./supabase/server";
 import { DB_SCHEMA } from "./supabase/schema";
 import { observancesBetween, type Observance, type ObservanceAdjustment } from "./hijri";
 import type { RecurringSlot } from "./recurrence";
 import { addDays, type IsoDate, zonedToUtc } from "./time";
 
-export function publicClient() {
+/** A client with no session; with a feed token it reads as that token's owner. */
+export function publicClient(feedToken?: string) {
   return createSupabase(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     db: { schema: DB_SCHEMA },
     auth: { persistSession: false, autoRefreshToken: false },
+    global: feedToken ? { headers: { "x-feed-token": feedToken } } : undefined,
   });
+}
+
+/** The given client, or one acting as the signed-in visitor. */
+async function viewer(client?: Client): Promise<Client> {
+  return client ?? ((await createClient()) as unknown as Client);
 }
 
 export type Masjid = {
@@ -102,8 +111,8 @@ export type EventFilter = {
 
 type Client = ReturnType<typeof publicClient>;
 
-export async function getEvents(filter: EventFilter, client: Client = publicClient()): Promise<TalkEvent[]> {
-  let q = client
+export async function getEvents(filter: EventFilter, client?: Client): Promise<TalkEvent[]> {
+  let q = (await viewer(client))
     .from("events")
     .select(EVENT_SELECT)
     .gte("starts_at", zonedToUtc(filter.from, "00:00").toISOString())
@@ -121,45 +130,45 @@ export async function getEvents(filter: EventFilter, client: Client = publicClie
   return (data ?? []) as TalkEvent[];
 }
 
-export async function getEvent(id: string, client: Client = publicClient()): Promise<TalkEvent | null> {
-  const { data } = await client.from("events").select(EVENT_SELECT).eq("id", id).maybeSingle();
+export async function getEvent(id: string, client?: Client): Promise<TalkEvent | null> {
+  const { data } = await (await viewer(client)).from("events").select(EVENT_SELECT).eq("id", id).maybeSingle();
   return (data as TalkEvent) ?? null;
 }
 
-export async function getMasjids(client: Client = publicClient(), { includeInactive = false } = {}): Promise<Masjid[]> {
-  let q = client.from("masjids").select("*").order("name");
+export async function getMasjids(client?: Client, { includeInactive = false } = {}): Promise<Masjid[]> {
+  let q = (await viewer(client)).from("masjids").select("*").order("name");
   if (!includeInactive) q = q.eq("active", true);
   const { data, error } = await q;
   if (error) throw new Error(error.message);
   return data as Masjid[];
 }
 
-export async function getMasjid(id: string, client: Client = publicClient()): Promise<Masjid | null> {
-  const { data } = await client.from("masjids").select("*").eq("id", id).maybeSingle();
+export async function getMasjid(id: string, client?: Client): Promise<Masjid | null> {
+  const { data } = await (await viewer(client)).from("masjids").select("*").eq("id", id).maybeSingle();
   return data as Masjid | null;
 }
 
-export async function getSpeakers({ includeInactive = false } = {}): Promise<Speaker[]> {
-  let q = publicClient().from("speakers_public").select("*").order("full_name");
+export async function getSpeakers({ includeInactive = false } = {}, client?: Client): Promise<Speaker[]> {
+  let q = (await viewer(client)).from("speakers_public").select("*").order("full_name");
   if (!includeInactive) q = q.eq("active", true);
   const { data, error } = await q;
   if (error) throw new Error(error.message);
   return data as Speaker[];
 }
 
-export async function getSpeaker(id: string): Promise<Speaker | null> {
-  const { data } = await publicClient().from("speakers_public").select("*").eq("id", id).maybeSingle();
+export async function getSpeaker(id: string, client?: Client): Promise<Speaker | null> {
+  const { data } = await (await viewer(client)).from("speakers_public").select("*").eq("id", id).maybeSingle();
   return data as Speaker | null;
 }
 
-export async function getTopics(client: Client = publicClient()): Promise<Topic[]> {
-  const { data, error } = await client.from("topics").select("*").order("title");
+export async function getTopics(client?: Client): Promise<Topic[]> {
+  const { data, error } = await (await viewer(client)).from("topics").select("*").order("title");
   if (error) throw new Error(error.message);
   return data as Topic[];
 }
 
-export async function getSeriesList(client: Client = publicClient()) {
-  const { data, error } = await client
+export async function getSeriesList(client?: Client) {
+  const { data, error } = await (await viewer(client))
     .from("series")
     .select("*, speaker:speakers_public(id,full_name,title), masjid:masjids(id,name,color)")
     .order("title");
@@ -167,8 +176,8 @@ export async function getSeriesList(client: Client = publicClient()) {
   return data as (Series & { speaker: TalkEvent["speaker"]; masjid: Pick<Masjid, "id" | "name" | "color"> | null })[];
 }
 
-export async function getSeries(id: string, client: Client = publicClient()) {
-  const { data } = await client
+export async function getSeries(id: string, client?: Client) {
+  const { data } = await (await viewer(client))
     .from("series")
     .select("*, speaker:speakers_public(id,full_name,title), masjid:masjids(id,name,color), topic:topics(id,title,category)")
     .eq("id", id)
@@ -178,26 +187,26 @@ export async function getSeries(id: string, client: Client = publicClient()) {
     | null;
 }
 
-export async function getSeriesEvents(id: string, client: Client = publicClient()): Promise<TalkEvent[]> {
-  const { data } = await client.from("events").select(EVENT_SELECT).eq("series_id", id).neq("status", "draft").order("starts_at");
+export async function getSeriesEvents(id: string, client?: Client): Promise<TalkEvent[]> {
+  const { data } = await (await viewer(client)).from("events").select(EVENT_SELECT).eq("series_id", id).neq("status", "draft").order("starts_at");
   return (data ?? []) as TalkEvent[];
 }
 
-export async function getSlots(client: Client = publicClient()): Promise<(RecurringSlot & { masjid: Pick<Masjid, "id" | "name" | "color"> | null })[]> {
-  const { data, error } = await client.from("recurring_slots").select("*, masjid:masjids(id,name,color)").order("weekday").order("start_time");
+export async function getSlots(client?: Client): Promise<(RecurringSlot & { masjid: Pick<Masjid, "id" | "name" | "color"> | null })[]> {
+  const { data, error } = await (await viewer(client)).from("recurring_slots").select("*, masjid:masjids(id,name,color)").order("weekday").order("start_time");
   if (error) throw new Error(error.message);
   return data as (RecurringSlot & { masjid: Pick<Masjid, "id" | "name" | "color"> | null })[];
 }
 
-export async function getObservanceData(client: Client = publicClient()) {
+export async function getObservanceData(client?: Client) {
   const [{ data: observances }, { data: adjustments }] = await Promise.all([
-    client.from("islamic_observances").select("*").order("sort_order"),
-    client.from("observance_adjustments").select("*"),
+    (await viewer(client)).from("islamic_observances").select("*").order("sort_order"),
+    (await viewer(client)).from("observance_adjustments").select("*"),
   ]);
   return { observances: (observances ?? []) as Observance[], adjustments: (adjustments ?? []) as ObservanceAdjustment[] };
 }
 
-export async function getObservances(from: IsoDate, to: IsoDate, client: Client = publicClient()) {
-  const { observances, adjustments } = await getObservanceData(client);
+export async function getObservances(from: IsoDate, to: IsoDate, client?: Client) {
+  const { observances, adjustments } = await getObservanceData(await viewer(client));
   return observancesBetween(from, to, observances, adjustments);
 }

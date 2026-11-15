@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Amiri, Figtree, Fraunces } from "next/font/google";
+import { Suspense } from "react";
 import { Toaster } from "@/components/ui/sonner";
+import { ListSkeleton } from "@/components/page-header";
+import { ViewerGate } from "@/components/viewer-gate";
 import { KeepCurrent } from "@/components/keep-current";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
 import "./globals.css";
@@ -15,6 +18,8 @@ export const metadata: Metadata = {
   title: { default: siteName, template: `%s · ${siteName}` },
   description: "Who is speaking, where, when, and on what — across our masjids — plus upcoming Islamic dates.",
   appleWebApp: { capable: true, title: siteName, statusBarStyle: "default" },
+  // Private: keep it out of search engines.
+  robots: { index: false, follow: false },
   other: { "app-build": process.env.NEXT_PUBLIC_BUILD ?? "" },
 };
 
@@ -25,7 +30,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${sans.variable} ${display.variable} ${amiri.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <SiteHeader />
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+          <Suspense fallback={<ListSkeleton rows={3} />}>
+            <ViewerGate>{children}</ViewerGate>
+          </Suspense>
+        </main>
         <SiteFooter />
         <Toaster position="top-center" richColors />
         <KeepCurrent />

@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { getFeedToken } from "@/lib/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -23,7 +24,7 @@ async function Masjid({ params }: { params: Promise<{ id: string }> }) {
   if (!isUuid(id)) notFound();
   await connection();
   const today = todayInZone();
-  const [masjid, events, slots] = await Promise.all([getMasjid(id), getEvents({ from: today, to: addDays(today, 90), masjid: id, includeCancelled: true }), getSlots()]);
+  const [masjid, events, slots, feedToken] = await Promise.all([getMasjid(id), getEvents({ from: today, to: addDays(today, 90), masjid: id, includeCancelled: true }), getSlots(), getFeedToken()]);
   if (!masjid) notFound();
   const regular = slots.filter((s) => s.masjid_id === id && s.active);
   const mapUrl = masjid.address ? `https://maps.apple.com/?q=${encodeURIComponent([masjid.name, masjid.address, masjid.city].filter(Boolean).join(", "))}` : null;
@@ -39,7 +40,7 @@ async function Masjid({ params }: { params: Promise<{ id: string }> }) {
           }
           subtitle={[masjid.address, masjid.city].filter(Boolean).join(", ")}
           actions={
-            <a href={`/api/ical?masjid=${masjid.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <a href={`/api/ical?token=${feedToken}&masjid=${masjid.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
               Subscribe
             </a>
           }

@@ -1,12 +1,20 @@
-import { getEvents, getMasjid, getObservances, getSpeaker } from "@/lib/data";
+import { getEvents, getMasjid, getObservances, getSpeaker, publicClient } from "@/lib/data";
 import { buildCalendar } from "@/lib/ical";
 import { isUuid } from "@/lib/params";
 import { addDays, todayInZone } from "@/lib/time";
 
-// Subscribable calendar feed. ?masjid=<id> / ?speaker=<id> narrow it;
-// ?holidays=0 leaves out Islamic dates; ?only=holidays gives just those.
+// Subscribable calendar feed. Private: ?token=<feed token> (each organizer and
+// speaker has their own, from /subscribe) is required; the database only
+// answers while that person still has access. ?masjid=<id> / ?speaker=<id>
+// narrow it; ?holidays=0 leaves out Islamic dates; ?only=holidays gives just those.
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  const token = url.searchParams.get("token") ?? "";
+  if (!/^[0-9a-f]{64}$/.test(token)) return forbidden();
+  const db = publicClient(token);
+  const { data: allowed } = await db.rpc("can_view");
+  if (!allowed) return forbidden();
+
   const masjidId = url.searchParams.get("masjid");
   const speakerId = url.searchParams.get("speaker");
   const only = url.searchParams.get("only");
@@ -18,10 +26,10 @@ export async function GET(request: Request) {
   const from = addDays(today, -30);
   const to = addDays(today, 365);
   const [events, occurrences, m, s] = await Promise.all([
-    only === "holidays" ? Promise.resolve([]) : getEvents({ from, to, masjid, speaker, includeCancelled: true }),
-    withHolidays ? getObservances(from, to) : Promise.resolve([]),
-    masjid ? getMasjid(masjid) : Promise.resolve(null),
-    speaker ? getSpeaker(speaker) : Promise.resolve(null),
+    only === "holidays" ? Promise.resolve([]) : getEvents({ from, to, masjid, speaker, includeCancelled: true }, db),
+    withHolidays ? getObservances(from, to, db) : Promise.resolve([]),
+    masjid ? getMasjid(masjid, db) : Promise.resolve(null),
+    speaker ? getSpeaker(speaker, db) : Promise.resolve(null),
   ]);
 
   const site = process.env.NEXT_PUBLIC_SITE_NAME || "Masjid Calendar";
@@ -51,7 +59,16 @@ export async function GET(request: Request) {
     headers: {
       "Content-Type": "text/calendar; charset=utf-8",
       "Content-Disposition": `inline; filename="masjid-calendar.ics"`,
-      "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+      // Cached per link (the token is in the URL) for a few minutes at most,
+      // so a removed person's link stops within ~5 minutes.
+      "Cache-Control": "private, max-age=300",
     },
+  });
+}
+
+function forbidden() {
+  return new Response("This calendar link is not valid. Get your own link from the calendar's Subscribe page after signing in.", {
+    status: 403,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
   });
 }
