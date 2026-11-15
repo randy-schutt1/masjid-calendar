@@ -6,8 +6,11 @@ import { ListSkeleton, PageHeader } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { getSession } from "@/lib/auth";
 import { getEvents, getSlots } from "@/lib/data";
+import { availableSpeakers, type Availability } from "@/lib/availability";
 import { openOccurrences } from "@/lib/recurrence";
-import { addDays, dateInZone, formatDate, formatTime, todayInZone } from "@/lib/time";
+import { toTopicTalk } from "@/lib/topic-data";
+import { findTopicRepeats, REPEAT_WINDOW_DAYS } from "@/lib/topics";
+import { addDays, dateInZone, formatDate, formatTime, timeInZone, todayInZone } from "@/lib/time";
 
 export const metadata = { title: "Organizer dashboard" };
 
@@ -31,10 +34,33 @@ async function Overview() {
   const { supabase } = await getSession();
   const today = todayInZone();
   const to = addDays(today, 28);
-  const [events, slots] = await Promise.all([
-    getEvents({ from: today, to, includeDrafts: true, includeCancelled: true }, supabase),
+  // Two weeks back too, so a topic repeated soon after a recent talk is caught.
+  const [allEvents, slots, { data: availability }, { data: speakerRows }] = await Promise.all([
+    getEvents({ from: addDays(today, -REPEAT_WINDOW_DAYS), to: addDays(to, REPEAT_WINDOW_DAYS), includeDrafts: true, includeCancelled: true }, supabase),
     getSlots(supabase),
+    supabase.from("speaker_availability").select("*"),
+    supabase.from("speakers").select("id,full_name,title").eq("active", true),
   ]);
+  const events = allEvents.filter((e) => {
+    const d = dateInZone(new Date(e.starts_at));
+    return d >= today && d <= to;
+  });
+  const repeats = findTopicRepeats(allEvents.map(toTopicTalk)).filter((r) => (r.a.date >= today && r.a.date <= to) || (r.b.date >= today && r.b.date <= to));
+  const speakerName = (id: string) => {
+    const s = speakerRows?.find((x) => x.id === id);
+    return s ? [s.title, s.full_name].filter(Boolean).join(" ") : null;
+  };
+  const freeFor = (masjidId: string, date: string, startsAt: Date, durationMin: number) =>
+    availableSpeakers((availability ?? []) as Availability[], masjidId, date, timeInZone(startsAt), durationMin)
+      .filter((a) => {
+        // Not if they're already speaking somewhere then.
+        const end = startsAt.getTime() + durationMin * 60_000;
+        return !events.some((e) => e.speaker_id === a.speaker_id && e.status !== "cancelled" && new Date(e.starts_at).getTime() < end && new Date(e.ends_at).getTime() > startsAt.getTime());
+      })
+      .flatMap((a) => {
+        const name = speakerName(a.speaker_id);
+        return name ? [{ id: a.speaker_id, name, preferred: a.preference === "preferred" }] : [];
+      });
   const open = openOccurrences(slots.filter((s) => s.active), events, today, to);
   const masjidOf = (id: string) => slots.find((s) => s.masjid_id === id)?.masjid;
   const drafts = events.filter((e) => e.status === "draft");
@@ -56,11 +82,12 @@ async function Overview() {
     { label: "Open slots", value: open.length, warn: open.length > 0 },
     { label: "Need a speaker", value: noSpeaker.length, warn: noSpeaker.length > 0 },
     { label: "Double-bookings", value: clashes.length, warn: clashes.length > 0 },
+    { label: "Repeated topics", value: repeats.length, warn: repeats.length > 0 },
   ];
 
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {stats.map((s) => (
           <div key={s.label} className={`rounded-xl border bg-card p-4 ${s.warn ? "border-gold/60 bg-gold-soft/60" : ""}`}>
             <p className="text-3xl font-semibold tabular-nums">{s.value}</p>
@@ -85,6 +112,27 @@ async function Overview() {
         </section>
       )}
 
+      {repeats.length > 0 && (
+        <section>
+          <h2 className="mb-2 font-semibold text-accent-foreground">Repeated topics</h2>
+          <ul className="space-y-2 text-sm">
+            {repeats.map((r) => (
+              <li key={r.a.id + r.b.id} className="rounded-lg border border-gold bg-gold-soft p-3 text-accent-foreground">
+                <span className="font-medium">{r.a.note.masjid}</span> has {r.match === "same" ? "the same topic" : "similar topics"} from two speakers{" "}
+                {r.daysApart} day{r.daysApart === 1 ? "" : "s"} apart: {r.a.note.speaker} —{" "}
+                <Link className="font-medium underline" href={`/admin/talks/${r.a.id}`}>“{r.a.topic_title}”</Link> (
+                {formatDate(r.a.date, { weekday: "short", month: "short", day: "numeric" })}) and {r.b.note.speaker} —{" "}
+                <Link className="font-medium underline" href={`/admin/talks/${r.b.id}`}>“{r.b.topic_title}”</Link> (
+                {formatDate(r.b.date, { weekday: "short", month: "short", day: "numeric" })}).
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-muted-foreground">
+            <Link href="/admin/topic-log" className="underline">See every topic in the topic log</Link>
+          </p>
+        </section>
+      )}
+
       <section>
         <h2 className="mb-2 font-semibold">Open slots</h2>
         {open.length === 0 ? (
@@ -93,13 +141,30 @@ async function Overview() {
           <ul className="divide-y rounded-xl border bg-card">
             {open.map((o) => {
               const m = masjidOf(o.slot.masjid_id);
+              const free = freeFor(o.slot.masjid_id, o.date, o.startsAt, o.slot.duration_min);
               return (
                 <li key={o.slot.id + o.date} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-                  <span className="flex items-center gap-2">
+                  <span className="flex flex-wrap items-center gap-2">
                     <span className="size-2.5 rounded-full" style={{ background: m?.color }} />
                     <span className="w-28 font-medium">{formatDate(o.date, { weekday: "short", month: "short", day: "numeric" })}</span>
                     <span className="tabular-nums text-muted-foreground">{formatTime(o.startsAt)}</span>
                     <span>{o.slot.label} · {m?.name}</span>
+                    <span className="basis-full text-xs text-muted-foreground sm:ms-30">
+                      {free.length ? (
+                        <>
+                          Available:{" "}
+                          {free.map((f, i) => (
+                            <span key={f.id}>
+                              {i > 0 && ", "}
+                              <Link className="text-primary hover:underline" href={`/admin/talks/new?slot=${o.slot.id}&date=${o.date}&speaker=${f.id}`}>{f.name}</Link>
+                              {!f.preferred && " (if needed)"}
+                            </span>
+                          ))}
+                        </>
+                      ) : (
+                        "No speaker has said they’re free then."
+                      )}
+                    </span>
                   </span>
                   <Link href={`/admin/talks/new?slot=${o.slot.id}&date=${o.date}`} className={buttonVariants({ size: "sm", variant: "outline" })}>
                     Assign speaker

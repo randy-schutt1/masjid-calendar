@@ -19,3 +19,19 @@ export async function requireOrganizer() {
   if (!session.organizer) throw new Error("Only signed-in organizers can make changes.");
   return session as typeof session & { organizer: Organizer; userId: string };
 }
+
+export type SpeakerProfile = { id: string; full_name: string; title: string | null; email: string | null };
+
+/**
+ * The signed-in person's speaker profile, linking it first if an organizer has
+ * put their email on one since they signed in.
+ */
+export async function getSpeakerSession() {
+  const session = await getSession();
+  if (!session.userId) return { ...session, speaker: null as SpeakerProfile | null };
+  let { data: speakerId } = await session.supabase.rpc("my_speaker_id");
+  if (!speakerId) ({ data: speakerId } = await session.supabase.rpc("claim_speaker"));
+  if (!speakerId) return { ...session, speaker: null as SpeakerProfile | null };
+  const { data } = await session.supabase.from("speakers").select("id, full_name, title, email").eq("id", speakerId).maybeSingle();
+  return { ...session, speaker: (data as SpeakerProfile | null) ?? null };
+}

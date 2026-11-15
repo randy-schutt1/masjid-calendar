@@ -27,6 +27,8 @@ account; invited organizers sign in by email link and edit.
 - `src/lib/ical.ts` + `src/app/api/ical` — subscribable feed (`?masjid=`, `?speaker=`, `?only=holidays`).
 - `src/lib/entities.ts` — field + zod config driving the generic organizer forms (`/admin/[entity]`). Talks and Islamic dates have their own screens.
 - `src/app/admin/actions.ts` — all writes (Server Actions), each calls `requireOrganizer()`; RLS enforces it again in the DB.
+- **Speakers sign in too.** A speaker profile is linked to a sign-in by its email (`claim_speaker()`, run at `/auth/callback` and on `/me`); changing that email unlinks it. `/me` = speaker's availability, topic choice for their own talks (`choose_talk_topic()` RPC; new titles join `topics`, matched case-insensitively), and their running topic list. `speaker_availability` is private (organizers + that speaker only).
+- `src/lib/topics.ts` — topic similarity + `findTopicRepeats()`: different speakers, same masjid, ≤14 days apart, same topic id or similar title. Shown on the dashboard, `/admin/topic-log`, the talk form, and `/me` (speakers only see others' confirmed talks). `src/lib/availability.ts` matches availability to open slots on the dashboard.
 
 ## Rules learned the hard way
 - **Every Server Component that reads the clock must `await connection()` first** (Cache Components). `todayInZone()`/`Date.now()` before it fails the prerender. Use `requestTime()` instead of `Date.now()` in server components (lint purity rule).
