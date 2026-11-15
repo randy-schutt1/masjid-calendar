@@ -12,7 +12,7 @@ account; invited organizers sign in by email link and edit.
 - Port **3038**. `./start.sh` starts local Supabase (if `.env.local` points at it) and `next dev`.
 
 ## Deployment
-- **Live:** https://masjid-calendar.vercel.app (Vercel project `masjid-calendar`, team brightwaveai-7821's projects). Deployed with the CLI (`vercel deploy --prod`); the project is not connected to GitHub, so pushing does not deploy.
+- **Live:** https://masjid-calendar.vercel.app (Vercel project `masjid-calendar`, team brightwaveai-7821's projects). Connected to GitHub: **merging to `main` deploys production** and each PR gets a preview. So apply a PR's migration to the shared database *before* merging it (migrations here must stay compatible with the code already live). `vercel deploy --prod` still works for a manual deploy.
 - **Database:** Supabase project `brriajiqqbzyqjkxtotq` ("Personal Projects"), **shared with other apps**. Everything lives in schema `masjid_calendar`; never create objects in `public` (it already has unrelated `speakers`, `series`, `topics` tables and an `on_auth_user_created` trigger). The migration appends `masjid_calendar` to `pgrst.db_schemas` and must never overwrite that list.
 - **Applying migrations to the shared project:** `supabase db push` refuses (the remote history has other apps' versions). Dry-run in a transaction with `rollback`, then apply with `supabase db query --linked -f` inside `begin/commit`, then `supabase migration repair --linked --status applied <version>`.
 - **Auth URLs are project-wide:** leave Site URL alone (other apps use it); only add `https://masjid-calendar.vercel.app/auth/callback` to Redirect URLs.
@@ -38,7 +38,7 @@ account; invited organizers sign in by email link and edit.
 - **Use `z.guid()` not `z.string().uuid()`** — zod 4's uuid() rejects non-RFC variant digits (the seed IDs).
 
 ## Always fresh on a phone (Workspace Principle 7)
-No service worker, no offline copy. The build name (`VERCEL_DEPLOYMENT_ID`, else commit SHA, else `BUILD_ID`) is baked in as `NEXT_PUBLIC_BUILD`, exposed in `<meta name="app-build">` and served uncached at `/version.json`. `src/components/keep-current.tsx` checks on coming to the front and reloads once, never while a form has edits. Proof: `npm run test:update` (WebKit, iPhone profile, 10 checks). Live proof: `node e2e/update-live.mjs` (passed 2026-11-15).
+No service worker, no offline copy. The build name (`VERCEL_DEPLOYMENT_ID`, else commit SHA, else `BUILD_ID`) is baked in as `NEXT_PUBLIC_BUILD`, exposed in `<meta name="app-build">` and served uncached at `/version.json`. `src/components/keep-current.tsx` checks on coming to the front and reloads once, never while a form has edits. Proof: `npm run test:update` (WebKit, iPhone profile, 10 checks). Live proof: `node e2e/update-live.mjs` (passed 2026-11-15, again after the speaker-availability release).
 
 ## Commands
 - `npm test` — unit tests (Hijri, recurrence, DST, iCal)
