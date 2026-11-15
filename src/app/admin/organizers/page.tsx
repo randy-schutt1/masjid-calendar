@@ -9,7 +9,7 @@ export const metadata = { title: "Organizers" };
 export default function OrganizersPage() {
   return (
     <div className="max-w-3xl">
-      <PageHeader title="Organizers" subtitle="People who can add masjids, speakers and talks. They sign in with an emailed link." />
+      <PageHeader title="Organizers" subtitle="People who can add masjids, speakers and talks. Invite their address, then send them the sign-in page — they can use Continue with Google or an email link. Admins can also invite others." />
       <Suspense fallback={<ListSkeleton rows={2} />}>
         <Content />
       </Suspense>

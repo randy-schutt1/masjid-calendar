@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { KINDS, type TalkEvent } from "@/lib/data";
+import type { TalkEvent } from "@/lib/data";
 import { dateInZone, formatDate, formatTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-export function kindLabel(kind: string) {
-  return KINDS.find((k) => k.value === kind)?.label ?? kind;
-}
+export { kindLabel } from "./kind-label";
+import { kindLabel } from "./kind-label";
 
 export function EventCard({ event, editHref, showDate = false }: { event: TalkEvent; editHref?: string; showDate?: boolean }) {
   const cancelled = event.status === "cancelled";

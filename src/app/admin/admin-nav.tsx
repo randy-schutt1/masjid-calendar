@@ -8,7 +8,7 @@ export function AdminNav({ isAdmin }: { isAdmin: boolean }) {
   const path = usePathname();
   const links = [
     { href: "/admin", label: "Dashboard" },
-    { href: "/admin/talks", label: "Talks" },
+    { href: "/admin/talks", label: "Schedule" },
     { href: "/admin/slots", label: "Recurring slots" },
     { href: "/admin/series", label: "Series" },
     { href: "/admin/masjids", label: "Masjids" },
