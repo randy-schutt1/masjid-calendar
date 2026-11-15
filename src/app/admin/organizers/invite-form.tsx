@@ -1,14 +1,19 @@
 "use client";
 
-import { useActionState, useTransition } from "react";
+import { useActionState, useEffect, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { selectClass } from "@/components/filter-bar";
-import { inviteOrganizer, revokeInvite, type FormState } from "../actions";
+import { inviteOrganizer, revokeInvite, setOrganizerRole, type FormState } from "../actions";
 import { useRouter } from "next/navigation";
 
 export function InviteForm() {
   const [state, action, pending] = useActionState<FormState, FormData>(inviteOrganizer, {});
+  const router = useRouter();
+  // Show the new person in the list below right away.
+  useEffect(() => {
+    if (state.ok) router.refresh();
+  }, [state, router]);
   return (
     <form action={action} className="flex flex-wrap items-end gap-2">
       <div className="min-w-56 flex-1">
@@ -45,5 +50,29 @@ export function RevokeButton({ email }: { email: string }) {
     >
       Remove
     </button>
+  );
+}
+
+export function RoleSwitch({ email, role }: { email: string; role: "organizer" | "admin" }) {
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  return (
+    <select
+      aria-label={`Role for ${email}`}
+      value={role}
+      disabled={pending}
+      className={`${selectClass} h-8 text-sm`}
+      onChange={(e) => {
+        const next = e.target.value as "organizer" | "admin";
+        start(async () => {
+          const res = await setOrganizerRole(email, next);
+          if (res.error) alert(res.error);
+          router.refresh();
+        });
+      }}
+    >
+      <option value="organizer">Organizer</option>
+      <option value="admin">Admin</option>
+    </select>
   );
 }

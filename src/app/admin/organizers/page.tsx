@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { ListSkeleton, PageHeader } from "@/components/page-header";
 import { getSession } from "@/lib/auth";
-import { InviteForm, RevokeButton } from "./invite-form";
+import { InviteForm, RevokeButton, RoleSwitch } from "./invite-form";
 
 export const metadata = { title: "Organizers" };
 
@@ -35,18 +35,27 @@ async function Content() {
       <ul className="divide-y rounded-xl border bg-card">
         {(organizers ?? []).map((o) => (
           <li key={o.user_id} className="flex items-center justify-between gap-3 p-3 text-sm">
-            <span>
-              <span className="font-medium">{o.email}</span> <span className="text-muted-foreground">· {o.role}</span>
-            </span>
-            {o.user_id !== organizer.user_id ? <RevokeButton email={o.email} /> : <span className="text-xs text-muted-foreground">You</span>}
+            <span className="min-w-0 truncate font-medium">{o.email}</span>
+            {o.user_id !== organizer.user_id ? (
+              <span className="flex shrink-0 items-center gap-3">
+                <RoleSwitch email={o.email} role={o.role} />
+                <RevokeButton email={o.email} />
+              </span>
+            ) : (
+              <span className="text-xs text-muted-foreground">You · admin</span>
+            )}
           </li>
         ))}
         {pending.map((i) => (
           <li key={i.email} className="flex items-center justify-between gap-3 p-3 text-sm">
-            <span>
-              <span className="font-medium">{i.email}</span> <span className="text-muted-foreground">· {i.role} · invited, hasn’t signed in yet</span>
+            <span className="min-w-0">
+              <span className="block truncate font-medium">{i.email}</span>
+              <span className="text-xs text-muted-foreground">Invited — hasn’t signed in yet</span>
             </span>
-            <RevokeButton email={i.email} />
+            <span className="flex shrink-0 items-center gap-3">
+              <RoleSwitch email={i.email} role={i.role} />
+              <RevokeButton email={i.email} />
+            </span>
           </li>
         ))}
       </ul>
