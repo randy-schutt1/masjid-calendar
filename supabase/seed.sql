@@ -48,3 +48,19 @@ from (values
   ('00000000-0000-4000-a000-000000000003', '00000000-0000-4000-b000-000000000003', '00000000-0000-4000-c000-000000000004', null, 'Sisters'' Circle: Purifying the Heart', 'halaqa', 6, '17 hours'),
   ('00000000-0000-4000-a000-000000000001', '00000000-0000-4000-b000-000000000004', null, null, 'Youth Night', 'special', 8, '24 hours')
 ) as v(m, s, t, se, title, kind, d, h);
+
+-- Two speakers who can sign in locally (magic links arrive in Mailpit).
+update masjid_calendar.speakers set email = 'aisha@example.com' where id = '00000000-0000-4000-b000-000000000003';
+update masjid_calendar.speakers set email = 'omar@example.com'  where id = '00000000-0000-4000-b000-000000000004';
+
+insert into masjid_calendar.speaker_availability (speaker_id, masjid_id, weekday, start_time, end_time, preference, notes) values
+  ('00000000-0000-4000-b000-000000000004', null,                                   5, '12:30', '15:00', 'preferred', 'Any masjid on Fridays'),
+  ('00000000-0000-4000-b000-000000000003', '00000000-0000-4000-a000-000000000003', 0, '10:00', '13:00', 'preferred', null),
+  ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-000000000001', 5, '13:00', '14:30', 'available', null);
+
+-- A second Al-Kahf talk at An-Noor by a different speaker six days after the
+-- first, so the "similar topic within two weeks" callout has something to show.
+insert into masjid_calendar.events (masjid_id, speaker_id, topic_id, title, kind, language, starts_at, ends_at, status)
+values ('00000000-0000-4000-a000-000000000001', '00000000-0000-4000-b000-000000000004', '00000000-0000-4000-c000-000000000001',
+        'Youth Tafsir: Lessons from Al-Kahf', 'halaqa', 'English',
+        date_trunc('day', now()) + interval '10 days 24 hours', date_trunc('day', now()) + interval '10 days 25 hours', 'confirmed');

@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Keeps the organizer's Supabase session fresh and sends signed-out visitors
-// away from /admin. Public pages never need a session.
+// away from /admin and /me (speakers' page). Public pages never need a session.
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
@@ -17,7 +17,8 @@ export async function proxy(request: NextRequest) {
   });
 
   const { data } = await supabase.auth.getClaims();
-  if (!data?.claims && request.nextUrl.pathname.startsWith("/admin")) {
+  const path = request.nextUrl.pathname;
+  if (!data?.claims && (path.startsWith("/admin") || path === "/me" || path.startsWith("/me/"))) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = `?next=${encodeURIComponent(request.nextUrl.pathname)}`;
@@ -28,5 +29,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Only routes that may carry a session. Public pages, feeds and assets skip it.
-  matcher: ["/admin/:path*", "/login", "/auth/:path*"],
+  matcher: ["/admin/:path*", "/me", "/me/:path*", "/login", "/auth/:path*"],
 };

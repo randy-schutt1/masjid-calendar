@@ -7,7 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { deleteTalk, findConflicts, saveTalk, type Conflict, type FormState } from "@/app/admin/actions";
+import { findTopicRepeatsFor } from "@/app/me/actions";
 import { KIND_OPTIONS } from "@/lib/entities";
+import type { RepeatNote } from "@/lib/topic-data";
+import { TopicRepeatCallout } from "./topic-repeat-callout";
 import { cn } from "@/lib/utils";
 import { selectClass } from "./filter-bar";
 
@@ -59,6 +62,7 @@ export function TalkForm({
   const [v, setV] = useState(initial);
   const [dirty, setDirty] = useState(false);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
+  const [repeats, setRepeats] = useState<RepeatNote[]>([]);
   const [deleting, startDelete] = useTransition();
   const titleTouched = useRef(!!initial.title);
   const err = state.fieldErrors ?? {};
@@ -90,6 +94,15 @@ export function TalkForm({
     }, 300);
     return () => clearTimeout(timer);
   }, [v.masjid_id, v.speaker_id, v.date, v.start, v.end, id]);
+
+  // And about another speaker giving the same or a similar topic here within two weeks.
+  useEffect(() => {
+    const timer = setTimeout(async () => {
+      if (!v.masjid_id || !v.speaker_id || !v.topic_id || !v.date || v.status === "cancelled") return setRepeats([]);
+      setRepeats(await findTopicRepeatsFor({ date: v.date, masjid_id: v.masjid_id, speaker_id: v.speaker_id, topic_id: v.topic_id, exclude: id }));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [v.masjid_id, v.speaker_id, v.topic_id, v.date, v.status, id]);
 
   const field = (name: keyof TalkValues, label: string, control: React.ReactNode, className?: string) => (
     <div className={cn("space-y-1.5", className)}>
@@ -161,6 +174,7 @@ export function TalkForm({
         <legend className="mb-3 text-sm font-semibold tracking-wide text-muted-foreground uppercase">What</legend>
         {field("topic_id", "Topic", select("topic_id", topics, "No specific topic"))}
         {field("series_id", "Part of a series", select("series_id", series, "Not part of a series"))}
+        {repeats.length > 0 && <TopicRepeatCallout repeats={repeats} linkTalks className="sm:col-span-2" />}
         {field(
           "title",
           "Title *",

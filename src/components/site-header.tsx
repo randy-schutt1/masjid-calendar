@@ -36,7 +36,7 @@ export function SiteHeader() {
             href="/admin"
             className="shrink-0 rounded-full border border-primary-foreground/30 px-3 py-1 text-xs font-medium hover:bg-primary-foreground/10"
           >
-            Organizers
+            Speakers &amp; organizers
           </Link>
         </div>
         <Suspense fallback={<div className="h-9" />}>
