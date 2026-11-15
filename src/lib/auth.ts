@@ -37,6 +37,14 @@ export const getSpeakerSession = cache(async function getSpeakerSession() {
   return { ...session, speaker: (data as SpeakerProfile | null) ?? null };
 });
 
+/** The visitor's role: organizers manage, speakers have their own page; anyone else (or signed out) is null. */
+export async function viewerRole(): Promise<"organizer" | "speaker" | null> {
+  const { email, organizer } = await getSession();
+  if (!email) return null;
+  if (organizer) return "organizer";
+  return (await getSpeakerSession()).speaker ? "speaker" : null;
+}
+
 /** The signed-in person's private calendar-feed token (null if they have none). */
 export const getFeedToken = cache(async function getFeedToken(): Promise<string | null> {
   const { supabase, userId } = await getSession();

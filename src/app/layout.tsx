@@ -5,7 +5,10 @@ import { Toaster } from "@/components/ui/sonner";
 import { ListSkeleton } from "@/components/page-header";
 import { ViewerGate } from "@/components/viewer-gate";
 import { KeepCurrent } from "@/components/keep-current";
+import { connection } from "next/server";
 import { SiteFooter, SiteHeader } from "@/components/site-header";
+import { viewerRole } from "@/lib/auth";
+import { Tour } from "@/components/tour";
 import "./globals.css";
 
 const sans = Figtree({ variable: "--font-sans", subsets: ["latin"] });
@@ -38,7 +41,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <SiteFooter />
         <Toaster position="top-center" richColors />
         <KeepCurrent />
+        <Suspense>
+          <Onboarding />
+        </Suspense>
       </body>
     </html>
   );
+}
+
+/** The first-visit tour, for invited organizers and speakers only. */
+async function Onboarding() {
+  await connection();
+  const role = await viewerRole();
+  return role ? <Tour role={role} /> : null;
 }

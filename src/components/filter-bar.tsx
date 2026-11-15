@@ -26,7 +26,7 @@ export function FilterBar({ filters }: { filters: FilterDef[] }) {
 
   const active = filters.some((f) => params.get(f.name));
   return (
-    <div className={cn("flex flex-wrap items-center gap-2 transition-opacity", pending && "opacity-60")}>
+    <div data-tour="filters" className={cn("flex flex-wrap items-center gap-2 transition-opacity", pending && "opacity-60")}>
       {filters.map((f) => (
         <label key={f.name} className="contents">
           <span className="sr-only">{f.label}</span>

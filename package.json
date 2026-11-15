@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "invite": "node --env-file=.env.local scripts/invite.mjs",
-    "test:update": "node e2e/update.mjs"
+    "test:update": "node e2e/update.mjs",
+    "test:tour": "node e2e/tour.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

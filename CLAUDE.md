@@ -31,6 +31,8 @@ read. Organizers edit; speakers manage their availability and topics.
 - **Speakers sign in too.** A speaker profile is linked to a sign-in by its email (`claim_speaker()`, run at `/auth/callback` and on `/me`); changing that email unlinks it. `/me` = speaker's availability, topic choice for their own talks (`choose_talk_topic()` RPC; new titles join `topics`, matched case-insensitively), and their running topic list. `speaker_availability` is private (organizers + that speaker only).
 - `src/lib/topics.ts` — topic similarity + `findTopicRepeats()`: different speakers, same masjid, ≤14 days apart, same topic id or similar title. Shown on the dashboard, `/admin/topic-log`, the talk form, and `/me` (speakers only see others' confirmed talks). `src/lib/availability.ts` matches availability to open slots on the dashboard.
 
+- **Onboarding tour:** `src/lib/tour.ts` holds the steps per role (organizer / speaker); `src/components/tour.tsx` runs them, mounted from the root layout for invited viewers only. Each step highlights an element marked `data-tour="<target>"` on its `path`, going there first. It starts by itself once per role per device (localStorage `masjid-calendar:tour:<role>:v1`; bump the version to show a changed tour again), only on `/`, `/admin` or `/me`. `/guide` explains every screen and has "Take the tour". **Renaming or removing an element with `data-tour` breaks its step** — run `npm run test:tour`.
+
 ## Who can see what (sign-in only)
 - **The database is the real gate.** Every read policy is `using ((select masjid_calendar.can_view()))`: an organizer, an *active* speaker linked to the sign-in, or a valid feed token. `speakers_public` filters itself (it runs as owner). A new table needs the same read policy — never `using (true)`, and never a plain grant to `anon` without RLS.
 - `src/proxy.ts` sends signed-out visitors to `/login` from every page except `/login`, `/auth/*`, `/version.json` and `/api/ical`. `src/components/viewer-gate.tsx` (root layout) shows "This calendar is private" to signed-in people who weren't invited — anyone can create an account by typing an email, so "signed in" alone means nothing.
@@ -50,5 +52,6 @@ No service worker, no offline copy. The build name (`VERCEL_DEPLOYMENT_ID`, else
 ## Commands
 - `npm test` — unit tests (Hijri, recurrence, DST, iCal)
 - `npm run test:update` — WebKit freshness proof (rebuilds `.next`, serves on 3039)
+- `npm run test:tour -- [url]` — WebKit tour proof, organizer + speaker, iPhone + desktop, against a running dev server (default http://localhost:3038)
 - `npm run invite -- someone@example.com [admin]` — invite an organizer (needs `SUPABASE_SERVICE_ROLE_KEY`)
 - Local mail (magic links): Mailpit at http://127.0.0.1:55424

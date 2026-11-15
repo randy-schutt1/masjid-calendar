@@ -20,7 +20,7 @@ export default function AdminHome() {
       <PageHeader
         title="Dashboard"
         subtitle="What needs attention in the next four weeks."
-        actions={<Link href="/admin/talks/new" className={buttonVariants()}>Schedule a talk</Link>}
+        actions={<Link href="/admin/talks/new" data-tour="schedule-talk" className={buttonVariants()}>Schedule a talk</Link>}
       />
       <Suspense fallback={<ListSkeleton />}>
         <Overview />
@@ -87,7 +87,7 @@ async function Overview() {
 
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div data-tour="dashboard-stats" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {stats.map((s) => (
           <div key={s.label} className={`rounded-xl border bg-card p-4 ${s.warn ? "border-gold/60 bg-gold-soft/60" : ""}`}>
             <p className="text-3xl font-semibold tabular-nums">{s.value}</p>
@@ -133,7 +133,7 @@ async function Overview() {
         </section>
       )}
 
-      <section>
+      <section data-tour="open-slots">
         <h2 className="mb-2 font-semibold">Open slots</h2>
         {open.length === 0 ? (
           <p className="text-sm text-muted-foreground">Every recurring slot has a speaker for the next four weeks.</p>

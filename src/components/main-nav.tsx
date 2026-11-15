@@ -17,7 +17,7 @@ export function MainNav() {
   const path = usePathname();
   if (path.startsWith("/admin")) return null;
   return (
-    <nav className="-mx-1 flex gap-1 overflow-x-auto pb-1 text-sm [scrollbar-width:none]">
+    <nav data-tour="main-nav" className="-mx-1 flex gap-1 overflow-x-auto pb-1 text-sm [scrollbar-width:none]">
       {LINKS.map((l) => {
         const active = l.href === "/" ? path === "/" : path.startsWith(l.href);
         return (
