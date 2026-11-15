@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Keeps the organizer's Supabase session fresh and sends signed-out visitors
-// away from /admin and /me (speakers' page). Public pages never need a session.
+// to sign in: nothing in the calendar is public. Public pages never need a session.
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
@@ -18,16 +18,19 @@ export async function proxy(request: NextRequest) {
 
   const { data } = await supabase.auth.getClaims();
   const path = request.nextUrl.pathname;
-  if (!data?.claims && (path.startsWith("/admin") || path === "/me" || path.startsWith("/me/"))) {
+  // The whole calendar is private; only signing in itself is open.
+  const open = path === "/login" || path.startsWith("/auth/");
+  if (!data?.claims && !open) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.search = `?next=${encodeURIComponent(request.nextUrl.pathname)}`;
+    url.search = path === "/" ? "" : `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
     return NextResponse.redirect(url);
   }
   return response;
 }
 
 export const config = {
-  // Only routes that may carry a session. Public pages, feeds and assets skip it.
-  matcher: ["/admin/:path*", "/me", "/me/:path*", "/login", "/auth/:path*"],
+  // Every page. Skipped: build assets, /version.json (the freshness check must
+  // work signed out) and /api/ical (calendar apps use a private feed link).
+  matcher: ["/((?!_next/|__nextjs|favicon.ico|version.json|api/ical|.*\\.(?:png|jpg|svg|ico|webmanifest|txt)$).*)"],
 };

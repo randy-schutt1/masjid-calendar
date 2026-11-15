@@ -9,6 +9,8 @@
 import { webkit, devices } from "playwright";
 import { execSync, spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
+import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 
 const PORT = 3039;
 const url = `http://localhost:${PORT}`;
@@ -18,6 +20,27 @@ const check = (name, ok, detail = "") => {
   if (!ok) failed++;
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`);
 };
+
+// The calendar is private, so the test signs in as a local test organizer the
+// way a real one stays signed in: with the session cookies @supabase/ssr sets.
+// Local Supabase only (it needs the service role key from .env.local).
+async function signedInCookies() {
+  process.loadEnvFile(".env.local");
+  const { NEXT_PUBLIC_SUPABASE_URL: sbUrl, NEXT_PUBLIC_SUPABASE_ANON_KEY: anon, SUPABASE_SERVICE_ROLE_KEY: service } = process.env;
+  if (!/^http:\/\/(127\.0\.0\.1|localhost)/.test(sbUrl ?? "") || !service) throw new Error("needs the local Supabase from .env.local");
+  const email = "e2e-organizer@masjid.test";
+  const admin = createClient(sbUrl, service, { auth: { persistSession: false } });
+  const created = await admin.auth.admin.createUser({ email, email_confirm: true });
+  const user = created.data.user ?? (await admin.auth.admin.listUsers({ perPage: 1000 })).data.users.find((u) => u.email === email);
+  await admin.schema("masjid_calendar").from("organizers").upsert({ user_id: user.id, email, role: "organizer" });
+  const link = await admin.auth.admin.generateLink({ type: "magiclink", email });
+  if (link.error) throw link.error;
+  const jar = [];
+  const ssr = createServerClient(sbUrl, anon, { cookies: { getAll: () => [], setAll: (c) => jar.push(...c) } });
+  const { error } = await ssr.auth.verifyOtp({ token_hash: link.data.properties.hashed_token, type: "magiclink" });
+  if (error) throw error;
+  return jar.map(({ name, value }) => ({ name, value, url }));
+}
 
 async function publish(build) {
   if (server) {
@@ -38,6 +61,7 @@ async function publish(build) {
 
 const browser = await webkit.launch();
 const context = await browser.newContext({ ...devices["iPhone 14"] });
+await context.addCookies(await signedInCookies());
 const page = await context.newPage();
 const runningBuild = () => page.locator('meta[name="app-build"]').getAttribute("content").catch(() => null);
 const mark = () => page.evaluate(() => { window.sameLoad = true; });

@@ -1,17 +1,18 @@
 import "server-only";
+import { cache } from "react";
 import { createClient } from "./supabase/server";
 
 export type Organizer = { user_id: string; email: string; display_name: string | null; role: "organizer" | "admin" };
 
-/** The signed-in user and their organizer row (null when not invited). */
-export async function getSession() {
+/** The signed-in user and their organizer row (null when not invited). Once per request. */
+export const getSession = cache(async function getSession() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
   if (!claims?.sub) return { supabase, userId: null, email: null, organizer: null as Organizer | null };
   const { data: organizer } = await supabase.from("organizers").select("*").eq("user_id", claims.sub).maybeSingle();
   return { supabase, userId: claims.sub as string, email: (claims.email as string) ?? null, organizer: organizer as Organizer | null };
-}
+});
 
 /** For Server Actions: throws unless an organizer is signed in. */
 export async function requireOrganizer() {
@@ -26,7 +27,7 @@ export type SpeakerProfile = { id: string; full_name: string; title: string | nu
  * The signed-in person's speaker profile, linking it first if an organizer has
  * put their email on one since they signed in.
  */
-export async function getSpeakerSession() {
+export const getSpeakerSession = cache(async function getSpeakerSession() {
   const session = await getSession();
   if (!session.userId) return { ...session, speaker: null as SpeakerProfile | null };
   let { data: speakerId } = await session.supabase.rpc("my_speaker_id");
@@ -34,4 +35,12 @@ export async function getSpeakerSession() {
   if (!speakerId) return { ...session, speaker: null as SpeakerProfile | null };
   const { data } = await session.supabase.from("speakers").select("id, full_name, title, email").eq("id", speakerId).maybeSingle();
   return { ...session, speaker: (data as SpeakerProfile | null) ?? null };
-}
+});
+
+/** The signed-in person's private calendar-feed token (null if they have none). */
+export const getFeedToken = cache(async function getFeedToken(): Promise<string | null> {
+  const { supabase, userId } = await getSession();
+  if (!userId) return null;
+  const { data } = await supabase.rpc("my_feed_token");
+  return (data as string | null) ?? null;
+});

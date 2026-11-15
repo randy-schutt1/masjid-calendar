@@ -3,8 +3,9 @@
 # Masjid Calendar
 
 Community schedule for several masjids: who speaks, where, when, and on what topic,
-plus upcoming Islamic dates (Ramadan, Ashura, Eids…). Public visitors read without an
-account; invited organizers sign in by email link and edit.
+plus upcoming Islamic dates (Ramadan, Ashura, Eids…). **Private:** nothing is visible
+without signing in, and only invited organizers and speakers linked to a profile may
+read. Organizers edit; speakers manage their availability and topics.
 
 ## Stack
 - Next.js 16.4 (App Router, **Cache Components on**, Partial Prefetching) + Tailwind 4 + shadcn (base-ui "base-nova" style)
@@ -24,11 +25,17 @@ account; invited organizers sign in by email link and edit.
 - `src/lib/hijri.ts` — Umm al-Qura via `Intl` (`islamic-umalqura`), no dependency. `observancesBetween()` applies organizer offsets.
 - `src/lib/recurrence.ts` — recurring slots expanded on the fly; filling one creates an `events` row with `slot_id` + `slot_date`.
 - `src/lib/time.ts` — calendar dates are `YYYY-MM-DD` strings in `NEXT_PUBLIC_TIME_ZONE`; `zonedToUtc()` handles DST.
-- `src/lib/ical.ts` + `src/app/api/ical` — subscribable feed (`?masjid=`, `?speaker=`, `?only=holidays`).
+- `src/lib/ical.ts` + `src/app/api/ical` — subscribable feed (`?masjid=`, `?speaker=`, `?only=holidays`). Requires `?token=`: each person's private feed token from `/subscribe` (`my_feed_token()` / `reset_feed_token()`), sent to the database as the `x-feed-token` header; it works only while its owner may view.
 - `src/lib/entities.ts` — field + zod config driving the generic organizer forms (`/admin/[entity]`). Talks and Islamic dates have their own screens.
 - `src/app/admin/actions.ts` — all writes (Server Actions), each calls `requireOrganizer()`; RLS enforces it again in the DB.
 - **Speakers sign in too.** A speaker profile is linked to a sign-in by its email (`claim_speaker()`, run at `/auth/callback` and on `/me`); changing that email unlinks it. `/me` = speaker's availability, topic choice for their own talks (`choose_talk_topic()` RPC; new titles join `topics`, matched case-insensitively), and their running topic list. `speaker_availability` is private (organizers + that speaker only).
 - `src/lib/topics.ts` — topic similarity + `findTopicRepeats()`: different speakers, same masjid, ≤14 days apart, same topic id or similar title. Shown on the dashboard, `/admin/topic-log`, the talk form, and `/me` (speakers only see others' confirmed talks). `src/lib/availability.ts` matches availability to open slots on the dashboard.
+
+## Who can see what (sign-in only)
+- **The database is the real gate.** Every read policy is `using ((select masjid_calendar.can_view()))`: an organizer, an *active* speaker linked to the sign-in, or a valid feed token. `speakers_public` filters itself (it runs as owner). A new table needs the same read policy — never `using (true)`, and never a plain grant to `anon` without RLS.
+- `src/proxy.ts` sends signed-out visitors to `/login` from every page except `/login`, `/auth/*`, `/version.json` and `/api/ical`. `src/components/viewer-gate.tsx` (root layout) shows "This calendar is private" to signed-in people who weren't invited — anyone can create an account by typing an email, so "signed in" alone means nothing.
+- `src/lib/data.ts` reads as the signed-in visitor by default (`publicClient()` only with a feed token). Any server component that loads data must `await connection()` first.
+- `e2e/update.mjs` signs in as a local test organizer (`e2e-organizer@masjid.test`, made with the local service role key); `e2e/update-live.mjs` runs signed out on the sign-in page.
 
 ## Rules learned the hard way
 - **Every Server Component that reads the clock must `await connection()` first** (Cache Components). `todayInZone()`/`Date.now()` before it fails the prerender. Use `requestTime()` instead of `Date.now()` in server components (lint purity rule).
