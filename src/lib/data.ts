@@ -3,12 +3,14 @@
 
 import "server-only";
 import { createClient as createSupabase } from "@supabase/supabase-js";
+import { DB_SCHEMA } from "./supabase/schema";
 import { observancesBetween, type Observance, type ObservanceAdjustment } from "./hijri";
 import type { RecurringSlot } from "./recurrence";
 import { addDays, type IsoDate, zonedToUtc } from "./time";
 
 export function publicClient() {
   return createSupabase(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    db: { schema: DB_SCHEMA },
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
