@@ -8,11 +8,12 @@ import { getSession } from "@/lib/auth";
 import { ENTITIES, isEntityKey, type EntityKey } from "@/lib/entities";
 import { describeSlot } from "@/lib/recurrence";
 import { formatTime, todayInZone, zonedToUtc } from "@/lib/time";
+import { one, type SearchParams } from "@/lib/params";
 
-export default function EntityList({ params }: PageProps<"/admin/[entity]">) {
+export default function EntityList({ params, searchParams }: PageProps<"/admin/[entity]">) {
   return (
     <Suspense fallback={<ListSkeleton />}>
-      <List params={params} />
+      <List params={params} searchParams={searchParams as SearchParams} />
     </Suspense>
   );
 }
@@ -36,8 +37,8 @@ function describe(entity: EntityKey, r: Row): string {
   }
 }
 
-async function List({ params }: { params: Promise<{ entity: string }> }) {
-  const { entity } = await params;
+async function List({ params, searchParams }: { params: Promise<{ entity: string }>; searchParams: SearchParams }) {
+  const [{ entity }, sp] = await Promise.all([params, searchParams]);
   if (!isEntityKey(entity)) notFound();
   await connection();
   const def = ENTITIES[entity];
@@ -52,9 +53,18 @@ async function List({ params }: { params: Promise<{ entity: string }> }) {
     <div>
       <PageHeader
         title={def.plural}
-        subtitle={entity === "slots" ? "Repeating times that need a speaker, like the weekly khutbah. Fill them from the dashboard." : undefined}
+        subtitle={entity === "slots" ? "Repeating times that need a speaker, like each Jumu’ah. Add one for a new prayer time, or edit one when the time changes — talks already assigned move with it. Fill them from the Schedule page." : undefined}
         actions={<Link href={`/admin/${entity}/new`} className={buttonVariants()}>Add {def.singular.toLowerCase()}</Link>}
       />
+      {one(sp.saved) && (
+        <p className="mb-4 rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground">
+          Saved.
+          {Number(one(sp.moved)) > 0 && ` ${one(sp.moved)} assigned talk${one(sp.moved) === "1" ? "" : "s"} moved to the new time.`}
+          {Number(one(sp.unlinked)) > 0 &&
+            ` ${one(sp.unlinked)} assigned talk${one(sp.unlinked) === "1" ? " no longer fits" : "s no longer fit"} the slot's days, so ${one(sp.unlinked) === "1" ? "it stays" : "they stay"} on the schedule as ${one(sp.unlinked) === "1" ? "a separate talk — check it" : "separate talks — check them"} on the Schedule page.`}
+        </p>
+      )}
+      {one(sp.deleted) && <p className="mb-4 rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground">Deleted.</p>}
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">None yet.</p>
       ) : (

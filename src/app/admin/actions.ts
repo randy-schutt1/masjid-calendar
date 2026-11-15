@@ -4,7 +4,10 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOrganizer } from "@/lib/auth";
 import { ENTITIES, isEntityKey, type EntityKey } from "@/lib/entities";
-import { isIsoDate, timeInZone, zonedToUtc } from "@/lib/time";
+import { slotMatches, type RecurringSlot } from "@/lib/recurrence";
+import { isIsoDate, timeInZone, todayInZone, zonedToUtc } from "@/lib/time";
+
+type Supabase = Awaited<ReturnType<typeof requireOrganizer>>["supabase"];
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; message?: string };
 
@@ -35,7 +38,42 @@ export async function saveEntity(entity: EntityKey, id: string | null, _prev: Fo
   const query = id ? supabase.from(def.table).update(parsed.data).eq("id", id) : supabase.from(def.table).insert(parsed.data);
   const { error } = await query;
   if (error) return { error: error.message };
+  if (entity === "slots" && id) {
+    const { moved, unlinked } = await syncSlotTalks(supabase, id);
+    redirect(`/admin/slots?saved=1&moved=${moved}&unlinked=${unlinked}`);
+  }
   redirect(`/admin/${entity}?saved=1`);
+}
+
+/**
+ * After a recurring slot is edited, brings its upcoming assigned talks along:
+ * a new time or length moves them; a talk whose date no longer fits the slot
+ * (new day of the week, ended, paused) stays on the calendar but is no
+ * longer tied to the slot. Past talks are never touched.
+ */
+async function syncSlotTalks(supabase: Supabase, slotId: string): Promise<{ moved: number; unlinked: number }> {
+  const [{ data: slot }, { data: talks }] = await Promise.all([
+    supabase.from("recurring_slots").select("*").eq("id", slotId).single(),
+    supabase.from("events").select("id, slot_date, starts_at, ends_at").eq("slot_id", slotId).gte("slot_date", todayInZone()),
+  ]);
+  if (!slot || !talks?.length) return { moved: 0, unlinked: 0 };
+  const hhmm = String(slot.start_time).slice(0, 5);
+  let moved = 0;
+  let unlinked = 0;
+  for (const t of talks) {
+    if (!t.slot_date) continue;
+    if (!slotMatches(slot as RecurringSlot, t.slot_date)) {
+      await supabase.from("events").update({ slot_id: null, slot_date: null }).eq("id", t.id);
+      unlinked++;
+      continue;
+    }
+    const startsAt = zonedToUtc(t.slot_date, hhmm);
+    const endsAt = new Date(startsAt.getTime() + slot.duration_min * 60_000);
+    if (startsAt.getTime() === new Date(t.starts_at).getTime() && endsAt.getTime() === new Date(t.ends_at).getTime()) continue;
+    await supabase.from("events").update({ starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString() }).eq("id", t.id);
+    moved++;
+  }
+  return { moved, unlinked };
 }
 
 export async function deleteEntity(entity: EntityKey, id: string): Promise<FormState> {
@@ -95,8 +133,6 @@ export async function deleteTalk(id: string): Promise<FormState> {
 }
 
 export type Conflict = { id: string; title: string; starts_at: string; ends_at: string; reason: "speaker" | "masjid"; masjid: string | null; speaker: string | null };
-
-type Supabase = Awaited<ReturnType<typeof requireOrganizer>>["supabase"];
 
 async function conflictsFor(supabase: Supabase, startsAt: Date, endsAt: Date, speakerId: string | null, masjidId: string, exclude: string | null): Promise<Conflict[]> {
   const { data, error } = await supabase.rpc("event_conflicts", {
