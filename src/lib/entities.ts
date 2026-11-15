@@ -141,11 +141,11 @@ export const ENTITIES: Record<EntityKey, { table: string; singular: string; plur
     order: "weekday",
     fields: [
       { name: "masjid_id", label: "Masjid", type: "select", ref: "masjids", required: true },
-      { name: "label", label: "Label", type: "text", required: true, placeholder: "Jumu'ah khutbah" },
+      { name: "label", label: "Label", type: "text", required: true, placeholder: "Jumu'ah", hint: "Use “1st Jumu’ah” / “2nd Jumu’ah” when a masjid has more than one." },
       { name: "kind", label: "Type", type: "select", options: KIND_OPTIONS, required: true, default: "khutbah" },
       { name: "weekday", label: "Day", type: "select", options: WEEKDAYS, required: true, default: "5" },
-      { name: "start_time", label: "Start time", type: "time", required: true },
-      { name: "duration_min", label: "Length (minutes)", type: "number", required: true, default: 60 },
+      { name: "start_time", label: "Start time", type: "time", required: true, default: "13:30", hint: "Changing this also moves talks already assigned from today on." },
+      { name: "duration_min", label: "Length (minutes)", type: "number", required: true, default: 30 },
       {
         name: "frequency",
         label: "Repeats",
@@ -171,7 +171,7 @@ export const ENTITIES: Record<EntityKey, { table: string; singular: string; plur
         ],
       },
       { name: "starts_on", label: "Starting", type: "date", required: true },
-      { name: "ends_on", label: "Ending (optional)", type: "date" },
+      { name: "ends_on", label: "Ending (optional)", type: "date", hint: "Set this to stop a slot, e.g. a winter-only time. Earlier talks stay." },
       { name: "active", label: "Active", type: "checkbox", default: true },
     ],
     schema: z
