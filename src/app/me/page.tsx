@@ -95,7 +95,7 @@ async function Me() {
         }
       />
 
-      <section className="space-y-3">
+      <section data-tour="availability" className="space-y-3">
         <h2 className="font-heading text-xl font-semibold">When you can speak</h2>
         <AvailabilityList rows={rows} empty="You haven’t added any times yet. Add the days and times that suit you below." />
         <div className="rounded-xl border bg-card p-4">
@@ -104,7 +104,7 @@ async function Me() {
         </div>
       </section>
 
-      <section className="space-y-3">
+      <section data-tour="my-talks" className="space-y-3">
         <h2 className="font-heading text-xl font-semibold">Your upcoming talks</h2>
         {mine.length === 0 ? (
           <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">No talks booked yet. Organizers will use your availability to schedule you.</p>
@@ -134,7 +134,7 @@ async function Me() {
         )}
       </section>
 
-      <section className="space-y-3">
+      <section data-tour="my-topics" className="space-y-3">
         <h2 className="font-heading text-xl font-semibold">Your topics</h2>
         {byTopic.size === 0 ? (
           <p className="text-sm text-muted-foreground">Topics you choose for your talks are kept here.</p>

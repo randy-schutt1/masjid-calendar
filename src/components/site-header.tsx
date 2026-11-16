@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { viewerRole } from "@/lib/auth";
 import { formatHijri, toHijri } from "@/lib/hijri";
 import { formatDate, todayInZone } from "@/lib/time";
 import { MainNav } from "./main-nav";
@@ -19,6 +20,25 @@ async function TodayLine() {
   );
 }
 
+const pill = "shrink-0 rounded-full border border-primary-foreground/30 px-3 py-1 text-xs font-medium hover:bg-primary-foreground/10";
+
+async function AccountLinks() {
+  await connection();
+  const role = await viewerRole();
+  return (
+    <div data-tour="help" className="flex shrink-0 gap-2">
+      {role && (
+        <Link href="/guide" className={pill}>
+          Guide
+        </Link>
+      )}
+      <Link href={role === "speaker" ? "/me" : "/admin"} className={pill}>
+        My account
+      </Link>
+    </div>
+  );
+}
+
 export function SiteHeader() {
   return (
     <header className="pattern-stars bg-primary text-primary-foreground">
@@ -32,12 +52,15 @@ export function SiteHeader() {
               <TodayLine />
             </Suspense>
           </div>
-          <Link
-            href="/admin"
-            className="shrink-0 rounded-full border border-primary-foreground/30 px-3 py-1 text-xs font-medium hover:bg-primary-foreground/10"
+          <Suspense
+            fallback={
+              <Link href="/admin" className={pill}>
+                My account
+              </Link>
+            }
           >
-            My account
-          </Link>
+            <AccountLinks />
+          </Suspense>
         </div>
         <Suspense fallback={<div className="h-9" />}>
           <MainNav />
@@ -52,7 +75,7 @@ export function SiteFooter() {
     <footer className="border-t border-border/70 py-6 text-center text-xs text-muted-foreground">
       <p>
         Islamic dates follow the Umm al-Qura calendar and are confirmed by moon sighting. ·{" "}
-        <Link href="/subscribe" className="underline underline-offset-2">
+        <Link href="/subscribe" data-tour="subscribe" className="underline underline-offset-2">
           Add to your calendar
         </Link>
       </p>

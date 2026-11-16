@@ -21,7 +21,7 @@ export function AdminNav({ isAdmin }: { isAdmin: boolean }) {
     { href: "/", label: "View site ↗" },
   ];
   return (
-    <nav className="-mx-1 flex gap-1 overflow-x-auto text-sm [scrollbar-width:none]">
+    <nav data-tour="admin-nav" className="-mx-1 flex gap-1 overflow-x-auto text-sm [scrollbar-width:none]">
       {links.map((l) => {
         const active = l.href === "/admin" ? path === "/admin" : l.href !== "/" && path.startsWith(l.href);
         return (
