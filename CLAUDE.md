@@ -47,7 +47,7 @@ read. Organizers edit; speakers manage their availability and topics.
 - **Use `z.guid()` not `z.string().uuid()`** — zod 4's uuid() rejects non-RFC variant digits (the seed IDs).
 
 ## Always fresh on a phone (Workspace Principle 7)
-No service worker, no offline copy. The build name (`VERCEL_DEPLOYMENT_ID`, else commit SHA, else `BUILD_ID`) is baked in as `NEXT_PUBLIC_BUILD`, exposed in `<meta name="app-build">` and served uncached at `/version.json`. `src/components/keep-current.tsx` checks on coming to the front and reloads once, never while a form has edits. Proof: `npm run test:update` (WebKit, iPhone profile, 10 checks). Live proof: `node e2e/update-live.mjs` (passed 2026-11-15, again after the speaker-availability release).
+No service worker, no offline copy. The build name (`VERCEL_DEPLOYMENT_ID`, else commit SHA, else `BUILD_ID`) is baked in as `NEXT_PUBLIC_BUILD`, exposed in `<meta name="app-build">` and served uncached at `/version.json`. `src/components/keep-current.tsx` checks on coming to the front and reloads once, never while a form has edits. Proof: `npm run test:update` (WebKit, iPhone profile, 10 checks). Live proof: `node e2e/update-live.mjs` (passed 2026-11-15, again after the speaker-availability and onboarding-tour releases).
 
 ## Commands
 - `npm test` — unit tests (Hijri, recurrence, DST, iCal)
