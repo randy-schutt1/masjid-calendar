@@ -48,21 +48,27 @@ export function SiteHeader() {
             <Link href="/" className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
               {siteName}
             </Link>
-            <Suspense fallback={<p className="h-5 text-xs sm:text-sm">&nbsp;</p>}>
+            {/* The fallbacks below reserve the streamed parts' real height, so the page does not jump when they arrive. */}
+            <Suspense fallback={<p className="h-8 text-xs sm:h-5 sm:text-sm">&nbsp;</p>}>
               <TodayLine />
             </Suspense>
           </div>
           <Suspense
             fallback={
-              <Link href="/admin" className={pill}>
-                My account
-              </Link>
+              <div className="flex shrink-0 gap-2">
+                <span className={`${pill} invisible`} aria-hidden="true">
+                  Guide
+                </span>
+                <Link href="/admin" className={pill}>
+                  My account
+                </Link>
+              </div>
             }
           >
             <AccountLinks />
           </Suspense>
         </div>
-        <Suspense fallback={<div className="h-9" />}>
+        <Suspense fallback={<div className="h-10" />}>
           <MainNav />
         </Suspense>
       </div>

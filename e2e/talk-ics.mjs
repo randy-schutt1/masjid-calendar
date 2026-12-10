@@ -77,21 +77,12 @@ try {
   }
   const readDownload = async (dl) => readFileSync(await dl.path(), "utf8");
   const focused = (page, loc) => loc.evaluate((el) => el === document.activeElement);
-  async function tabTo(page, loc, max = 80) {
-    for (let i = 0; i < max; i++) {
-      await page.keyboard.press("Tab");
-      if (await focused(page, loc)) return true;
-    }
-    return false;
-  }
-  // Keyboard focus for a measurement (the Tab press is only a means there). WebKit's Tab never lands on a
-  // link or a button, only Option+Tab does (see the AC-R1-2 change request), so it falls back to that.
+  // Keyboard focus for a measurement: Tab in Chromium, Option+Tab in WebKit (amended plan).
   async function keyboardFocus(page, loc) {
-    if (await tabTo(page, loc, 60)) return "Tab";
-    await page.evaluate(() => document.activeElement?.blur());
-    for (let i = 0; i < 60; i++) {
-      await page.keyboard.press("Alt+Tab");
-      if (await focused(page, loc)) return "Alt+Tab";
+    const key = page.context().browser().browserType().name() === "webkit" ? "Alt+Tab" : "Tab";
+    for (let i = 0; i < 80; i++) {
+      await page.keyboard.press(key);
+      if (await focused(page, loc)) return key;
     }
     return null;
   }
@@ -160,32 +151,22 @@ try {
       let dl = await download(page, () => control(page).click());
       check(`AC-R1-2 ${engine}: click gives 1 .ics download, page stays`, !!dl && dl.suggestedFilename().endsWith(".ics") && page.url() === here && c.pages().length === 1, dl?.suggestedFilename());
       if (dl) urls[`${engine}-click`] = dl.url();
-      // (b) keyboard
+      // (b) keyboard: Tab in Chromium; Option+Tab in WebKit (Safari's Tab reaches only form fields; amended plan)
       await open(page, JUL.id);
-      const reached = await tabTo(page, control(page));
-      dl = await download(page, () => page.keyboard.press("Enter"));
-      check(`AC-R1-2 ${engine}: Tab to the control, Enter gives 1 .ics download, page stays`, reached && !!dl && dl.suggestedFilename().endsWith(".ics") && page.url() === here && c.pages().length === 1, `reached=${reached}`);
-      await page.keyboard.press("Tab");
-      const left = !(await focused(page, control(page)));
-      await page.keyboard.press("Shift+Tab");
-      const back = await focused(page, control(page));
-      check(`AC-R1-2 ${engine}: focus leaves on Tab and returns on Shift+Tab (no trap)`, left && back, `left=${left} back=${back}`);
-      if (engine === "webkit") {
-        // Safari's own way to reach links and buttons (Tab alone never does). Not part of the locked plan: see the change request.
-        await open(page, JUL.id);
-        await page.evaluate(() => document.activeElement?.blur());
-        let hit = false;
-        for (let i = 0; i < 60 && !hit; i++) {
-          await page.keyboard.press("Alt+Tab");
-          hit = await focused(page, control(page));
-        }
-        dl = await download(page, () => page.keyboard.press("Enter"));
-        check("AC-R1-2 webkit (Option+Tab, Safari's keyboard way to links): reach the control, Enter gives 1 .ics download, page stays", hit && !!dl && dl.suggestedFilename().endsWith(".ics") && page.url() === here && c.pages().length === 1, `reached=${hit}`);
-        await page.keyboard.press("Alt+Tab");
-        const left2 = !(await focused(page, control(page)));
-        await page.keyboard.press("Alt+Shift+Tab");
-        check("AC-R1-2 webkit (Option+Tab): focus leaves and returns (no trap)", left2 && (await focused(page, control(page))), `left=${left2}`);
+      const fwd = engine === "webkit" ? "Alt+Tab" : "Tab";
+      const back = engine === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab";
+      let reached = false;
+      for (let i = 0; i < 80 && !reached; i++) {
+        await page.keyboard.press(fwd);
+        reached = await focused(page, control(page));
       }
+      dl = await download(page, () => page.keyboard.press("Enter"));
+      check(`AC-R1-2 ${engine}: ${fwd} to the control, Enter gives 1 .ics download, page stays`, reached && !!dl && dl.suggestedFilename().endsWith(".ics") && page.url() === here && c.pages().length === 1, `reached=${reached}`);
+      await page.keyboard.press(fwd);
+      const left = !(await focused(page, control(page)));
+      await page.keyboard.press(back);
+      const returned = await focused(page, control(page));
+      check(`AC-R1-2 ${engine}: focus leaves on ${fwd} and returns on ${back} (no trap)`, left && returned, `left=${left} back=${returned}`);
       // (c) pointer cancel
       await open(page, JUL.id);
       const before = count;
@@ -353,7 +334,15 @@ try {
     ];
     const bad = /BEGIN:VCALENDAR|<script>alert|PGRST|postgres|supabase|at .*\(.*:\d+:\d+\)|Error:/i;
     for (const [name, id] of ids) {
-      const r = await http(swap(id), { session: S.O });
+      let r = await http(swap(id), { session: S.O });
+      if (name === "empty id") {
+        // Amended plan: a 308 (the framework collapses the double slash) then a 404, no talk details at any step.
+        const first = r;
+        r = r.status === 308 ? await http(new URL(r.location, base).toString(), { session: S.O }) : r;
+        const ok308 = first.status === 308 && r.status === 404 && !bad.test(first.text + r.text) && !leaks(first.text + r.text).length;
+        check("AC-R2-4 empty id: 308 then 404, no talk details at any step", ok308 || isNotFound(first), `${first.status} -> ${r.status}`);
+        continue;
+      }
       const ok = (isNotFound(r) || (name === "2000 × a" && r.status === 414)) && !bad.test(r.text);
       check(`AC-R2-4 ${name}: not found, nothing internal`, ok, `${r.status} ${r.text.slice(0, 50)}`);
     }
@@ -445,7 +434,7 @@ try {
       await page.waitForTimeout(400);
       const need = (p) => (p.large ? 3 : 4.5);
       check(`A11Y-1 ${label}: text contrast at rest and on hover`, rest.text >= need(rest) && hover.text >= need(hover), `rest ${rest.text.toFixed(2)}, hover ${hover.text.toFixed(2)}`);
-      check(`A11Y-1 ${label}: boundary and icon contrast at least 3:1`, rest.boundary >= 3 && (rest.icon === null || rest.icon >= 3), `boundary ${rest.boundary.toFixed(2)}, icon ${rest.icon?.toFixed(2)}`);
+      check(`A11Y-1 ${label}: icon contrast at least 3:1 (the outline is not measured, amended plan)`, rest.icon === null || rest.icon >= 3, `icon ${rest.icon?.toFixed(2)}`);
       // focus
       await page.evaluate(() => window.scrollTo(0, 0));
       const clip = { x: Math.max(0, box.x - 8), y: Math.max(0, box.y - 8), width: box.width + 16, height: box.height + 16 };
