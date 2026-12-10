@@ -33,7 +33,7 @@ T-SPECIAL title: `Tafsir of Surat al-Kahf; verses 1–10, part 2, with Q&A, note
 4. **REL-4 step 4 with a real talk** (optional, needs a talk id from MAN-2): `node e2e/talk-ics-live.mjs <talk-id>` should land on the sign-in page with no download.
 
 ## Known and left
-- Fixed in `chore/deps-advisories` (2026-12-10): `cross-spawn` 7.0.6 → 7.1.2 and `minimatch` 10.2.6 → 11.0.12 (via typescript-eslint and shadcn 4.24.1), and the `package-lock.json` root version is synced to 0.2.0. `osv-scanner scan source -r .` reports 0 vulnerabilities on that branch.
+- Fixed in 0.2.1 (`chore/deps-advisories`, PR #9, 2026-12-10): `cross-spawn` 7.0.6 → 7.1.2 and `minimatch` 10.2.6 → 11.0.12 (via typescript-eslint and shadcn 4.24.1), and the `package-lock.json` root version is synced to 0.2.0. `osv-scanner scan source -r .` reports 0 vulnerabilities on that branch.
 
 ## The one next action
 Owner: run MAN-1 to MAN-3 above and tell the next session which passed.

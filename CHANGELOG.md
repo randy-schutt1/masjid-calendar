@@ -2,6 +2,14 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semver.
 
+## [0.2.1] - 2026-12-10
+
+### Security
+- Updated `cross-spawn` to 7.1.2 and `minimatch` to 11.0.12 (dev and CLI tooling, through eslint, typescript-eslint and shadcn). Clears GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f, GHSA-c859-jr93-m5j4 and GHSA-g3hv-75wg-m249. `osv-scanner` now reports 0.
+
+### Fixed
+- `package-lock.json` now carries the same version as `package.json`.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added
