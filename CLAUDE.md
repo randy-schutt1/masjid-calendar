@@ -26,6 +26,7 @@ read. Organizers edit; speakers manage their availability and topics.
 - `src/lib/recurrence.ts` — recurring slots expanded on the fly; filling one creates an `events` row with `slot_id` + `slot_date`.
 - `src/lib/time.ts` — calendar dates are `YYYY-MM-DD` strings in `NEXT_PUBLIC_TIME_ZONE`; `zonedToUtc()` handles DST.
 - `src/lib/ical.ts` + `src/app/api/ical` — subscribable feed (`?masjid=`, `?speaker=`, `?only=holidays`). Requires `?token=`: each person's private feed token from `/subscribe` (`my_feed_token()` / `reset_feed_token()`), sent to the database as the `x-feed-token` header; it works only while its owner may view.
+- `/talks/[id]/event.ics` — one confirmed talk as an `.ics` download (the "Add to calendar" button on the talk page). It uses the sign-in session, not a feed token: `src/proxy.ts` sends signed-out visitors to `/login` (with no return address, on purpose) and the talk is read as the visitor, so the database's read rules decide. The route also asks Supabase `getUser()`, because the proxy only checks the token's signature and an ended session would otherwise keep working until the token expires. Anything that cannot be delivered answers `404 Talk not found.` `talkToIcal()` in `src/lib/ical.ts` is shared with the feed, so file and feed say the same thing. Times are written in UTC (no VTIMEZONE).
 - `src/lib/entities.ts` — field + zod config driving the generic organizer forms (`/admin/[entity]`). Talks and Islamic dates have their own screens.
 - `src/app/admin/actions.ts` — all writes (Server Actions), each calls `requireOrganizer()`; RLS enforces it again in the DB.
 - **Speakers sign in too.** A speaker profile is linked to a sign-in by its email (`claim_speaker()`, run at `/auth/callback` and on `/me`); changing that email unlinks it. `/me` = speaker's availability, topic choice for their own talks (`choose_talk_topic()` RPC; new titles join `topics`, matched case-insensitively), and their running topic list. `speaker_availability` is private (organizers + that speaker only).
@@ -52,6 +53,7 @@ No service worker, no offline copy. The build name (`VERCEL_DEPLOYMENT_ID`, else
 ## Commands
 - `npm test` — unit tests (Hijri, recurrence, DST, iCal)
 - `npm run test:update` — WebKit freshness proof (rebuilds `.next`, serves on 3039)
+- `npm run test:ics` — "Add to calendar" proof (builds the app, serves it on 4713, loads the test plan's talks into the *local* database and removes them again; ~10 minutes). Unit part: `npm test` (`src/lib/talk-ics.test.ts`). Release checks: `node e2e/talk-ics-release.mjs`; after deploy: `node e2e/talk-ics-live.mjs <talk-id>`.
 - `npm run test:tour -- [url]` — WebKit tour proof, organizer + speaker, iPhone + desktop, against a running dev server (default http://localhost:3038)
 - `npm run invite -- someone@example.com [admin]` — invite an organizer (needs `SUPABASE_SERVICE_ROLE_KEY`)
 - Local mail (magic links): Mailpit at http://127.0.0.1:55424

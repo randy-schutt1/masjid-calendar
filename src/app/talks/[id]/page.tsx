@@ -1,3 +1,4 @@
+import { CalendarPlus } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -5,10 +6,12 @@ import { connection } from "next/server";
 import { kindLabel } from "@/components/event-card";
 import { ListSkeleton } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { getEvent } from "@/lib/data";
 import { formatHijri, toHijri } from "@/lib/hijri";
 import { isUuid } from "@/lib/params";
 import { dateInZone, formatDate, formatTime } from "@/lib/time";
+import { cn } from "@/lib/utils";
 
 export default function TalkPage({ params }: PageProps<"/talks/[id]">) {
   return (
@@ -34,6 +37,15 @@ async function Talk({ params }: { params: Promise<{ id: string }> }) {
         {e.language && <Badge variant="outline">{e.language}</Badge>}
       </div>
       <h1 className="font-heading text-3xl font-semibold tracking-tight">{e.title}</h1>
+      {e.status === "confirmed" && (
+        <div className="mt-4">
+          {/* A plain link, not next/link: the file must not be prefetched. At least 44 px tall on phones. */}
+          <a href={`/talks/${e.id}/event.ics`} className={cn(buttonVariants({ variant: "outline" }), "max-sm:h-11")}>
+            <CalendarPlus aria-hidden="true" />
+            Add to calendar
+          </a>
+        </div>
+      )}
       <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-muted-foreground">When</dt>

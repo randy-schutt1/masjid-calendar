@@ -23,7 +23,10 @@ export async function proxy(request: NextRequest) {
   if (!data?.claims && !open) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.search = path === "/" ? "" : `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
+    // The calendar file of a talk never carries a return address: after signing
+    // in, the person opens the talk and uses the button again.
+    const isFile = /^\/talks\/[^/]+\/event\.ics$/.test(path);
+    url.search = path === "/" || isFile ? "" : `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
     return NextResponse.redirect(url);
   }
   return response;
