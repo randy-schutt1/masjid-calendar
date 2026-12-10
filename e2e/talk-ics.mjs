@@ -229,7 +229,16 @@ try {
       }
     }
     check("AC-R1-4 the address is http(s), not webcal", /^https?:\/\//.test(jul ?? "") && !/webcal/i.test(o["T-JUL"].text));
-    check("AC-R1-4 T-JUL: one event with the plan's title, location, instants", eventCount(o["T-JUL"].text) === 1 && textProp(o["T-JUL"].text, "SUMMARY") === "Patience in Hardship — Yusuf Ahmed" && textProp(o["T-JUL"].text, "LOCATION") === "Masjid Al-Noor, 123 Main St, Springfield" && instant(prop(o["T-JUL"].text, "DTSTART")) === JUL.startUtc && instant(prop(o["T-JUL"].text, "DTEND")) === JUL.endUtc);
+    {
+      // AC-R1-3's own values for T-JUL (not derived from the feed): exactly 1 event, exactly these 4 notes lines.
+      const raw = o["T-JUL"].text;
+      const lines = textProp(raw, "DESCRIPTION").split("\n").filter((l) => l.trim() !== "");
+      const urlLines = lines.filter((l) => /^https?:\/\//.test(l));
+      const others = lines.filter((l) => !/^https?:\/\//.test(l)).sort();
+      check("AC-R1-4 T-JUL: exactly 1 BEGIN:VEVENT and 1 END:VEVENT", eventCount(raw) === 1 && raw.split("\r\n").filter((l) => l === "END:VEVENT").length === 1);
+      check("AC-R1-4 T-JUL: notes are exactly Sabr, Part of Ramadan Nights, Bring a notebook and the talk's address", lines.length === 4 && JSON.stringify(others) === JSON.stringify(["Bring a notebook", "Part of Ramadan Nights", "Sabr"]) && urlLines.length === 1 && urlLines[0].includes(JUL.id), JSON.stringify(lines));
+      check("AC-R1-4 T-JUL: title, location and instants are the plan's", textProp(raw, "SUMMARY") === "Patience in Hardship — Yusuf Ahmed" && textProp(raw, "LOCATION") === "Masjid Al-Noor, 123 Main St, Springfield" && instant(prop(raw, "DTSTART")) === JUL.startUtc && instant(prop(raw, "DTEND")) === JUL.endUtc);
+    }
     // The address line from the notes opens the same talk.
     const addr = textProp(o["T-JUL"].text, "DESCRIPTION").split("\n").find((l) => /^https?:\/\//.test(l));
     const toPage = addr && (await http(new URL(addr).pathname.startsWith("/") ? `${base}${new URL(addr).pathname}` : addr, { session: S.O }));
@@ -444,6 +453,8 @@ try {
       const how = await keyboardFocus(page, loc);
       await page.waitForTimeout(400);
       const focusedShot = await page.screenshot({ clip });
+      const onFocus = await probe();
+      check(`A11Y-1 ${label}: text and icon contrast with the control focused`, (await focused(page, loc)) && onFocus.text >= need(onFocus) && (onFocus.icon === null || onFocus.icon >= 3), `via ${how}, text ${onFocus.text.toFixed(2)}, icon ${onFocus.icon?.toFixed(2)}`);
       const focusProbe = await loc.evaluate((el) => {
         const cs = getComputedStyle(el);
         return { border: window.__rgb(cs.borderTopColor), shadow: cs.boxShadow, outline: `${cs.outlineStyle} ${cs.outlineWidth}`, bg: window.__bgOf(el.parentElement) };
