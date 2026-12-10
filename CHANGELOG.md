@@ -1,0 +1,21 @@
+# Changelog
+
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semver.
+
+## [0.2.0] - 2026-12-10
+
+### Added
+- "Add to calendar" button on a confirmed talk's page. It downloads a one-event `.ics` file that Apple Calendar and Google Calendar import at the right time (`/talks/[id]/event.ics`).
+- The file uses the visitor's sign-in. Signed-out visitors, ended sessions and talks the visitor may not read all get `404 Talk not found.` or the sign-in page, never the talk.
+- `npm run test:ics` (browser proof), `node e2e/talk-ics-release.mjs` and `node e2e/talk-ics-live.mjs <talk-id>` (after deploy), and unit tests in `src/lib/talk-ics.test.ts`.
+
+### Changed
+- The subscribable feed and the talk file now share `talkToIcal()`, so both say the same thing about a talk.
+- The site header reserves its real height while it streams, so the page no longer jumps.
+- The `X-Powered-By` header is off.
+
+No database migration and no new environment variables.
+
+## [0.1.0] - 2026-11-15
+
+First releases: schedule, speakers, topics, iCal feed, sign-in only access, onboarding tour.

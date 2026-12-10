@@ -1,0 +1,21 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Masjid Calendar//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:7a1c0000-0000-4000-8000-000000000006@localhost:3038
+DTSTAMP:20261210T160057Z
+DTSTART:20270122T000000Z
+DTEND:20270122T013000Z
+SUMMARY:Tafsir of Surat al-Kahf\; verses 1–10\, part 2\, with Q&A\, notes
+ \, and discussion — دروس من سورة الكهف — عبد الل
+ ه بن يوسف
+LOCATION:Masjid Al-Huda\; East Campus\, 45 Oak Ave\, Suite 2\, Riverton
+DESCRIPTION:Reflections\; trials\, and patience\nPart of Kahf\, Fridays\nLi
+ ne one\nLine two\; with\, punctuation\nBackslash \\ here\nArabic: بسم 
+ الله الرحمن الرحيم\nhttp://localhost:3038/talks/7a1c0000-0
+ 000-4000-8000-000000000006
+STATUS:CONFIRMED
+END:VEVENT
+END:VCALENDAR

@@ -1,5 +1,6 @@
 // Minimal RFC 5545 calendar feed: talks as timed events, observances as all-day events.
 
+import type { TalkEvent } from "./data";
 import { addDays, type IsoDate } from "./time";
 
 export type IcalTimed = {
@@ -50,6 +51,47 @@ export function foldLine(line: string): string {
 const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 const day = (d: IsoDate) => d.replace(/-/g, "");
 
+/** The lines of one timed VEVENT (shared by the feed and the single-talk file). */
+function timedEventLines(e: IcalTimed, now: Date): string[] {
+  const lines = [
+    "BEGIN:VEVENT",
+    `UID:${e.uid}`,
+    `DTSTAMP:${stamp(e.updated ?? now)}`,
+    `DTSTART:${stamp(e.start)}`,
+    `DTEND:${stamp(e.end)}`,
+    `SUMMARY:${escapeText(e.summary)}`,
+  ];
+  if (e.location) lines.push(`LOCATION:${escapeText(e.location)}`);
+  if (e.description) lines.push(`DESCRIPTION:${escapeText(e.description)}`);
+  lines.push(`STATUS:${e.cancelled ? "CANCELLED" : "CONFIRMED"}`, "END:VEVENT");
+  return lines;
+}
+
+export type IcalTalk = Pick<TalkEvent, "id" | "title" | "starts_at" | "ends_at" | "status" | "notes" | "masjid" | "speaker" | "topic" | "series">;
+
+const filled = (v: string | null | undefined): v is string => typeof v === "string" && v.trim() !== "";
+
+/** A talk as a calendar event. The feed and the single-talk file both use this, so they say the same thing. */
+export function talkToIcal(e: IcalTalk, origin: string): IcalTimed {
+  const location = [e.masjid?.name, e.masjid?.address, e.masjid?.city].filter(filled).join(", ");
+  const description = [e.topic?.title, e.series && `Part of ${e.series.title}`, e.notes, `${origin}/talks/${e.id}`].filter(filled).join("\n");
+  return {
+    uid: `${e.id}@${new URL(origin).host}`,
+    start: new Date(e.starts_at),
+    end: new Date(e.ends_at),
+    summary: e.speaker ? `${e.title} — ${e.speaker.full_name}` : e.title,
+    ...(location && { location }),
+    description,
+    cancelled: e.status === "cancelled",
+  };
+}
+
+/** A calendar file holding exactly one timed event, for a person to import. */
+export function buildEvent(event: IcalTimed, now = new Date()): string {
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Masjid Calendar//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", ...timedEventLines(event, now), "END:VCALENDAR"];
+  return lines.map(foldLine).join("\r\n") + "\r\n";
+}
+
 export function buildCalendar(name: string, timed: IcalTimed[], allDay: IcalAllDay[] = [], now = new Date()): string {
   const lines: string[] = [
     "BEGIN:VCALENDAR",
@@ -60,19 +102,7 @@ export function buildCalendar(name: string, timed: IcalTimed[], allDay: IcalAllD
     `X-WR-CALNAME:${escapeText(name)}`,
     "REFRESH-INTERVAL;VALUE=DURATION:PT6H",
   ];
-  for (const e of timed) {
-    lines.push(
-      "BEGIN:VEVENT",
-      `UID:${e.uid}`,
-      `DTSTAMP:${stamp(e.updated ?? now)}`,
-      `DTSTART:${stamp(e.start)}`,
-      `DTEND:${stamp(e.end)}`,
-      `SUMMARY:${escapeText(e.summary)}`,
-    );
-    if (e.location) lines.push(`LOCATION:${escapeText(e.location)}`);
-    if (e.description) lines.push(`DESCRIPTION:${escapeText(e.description)}`);
-    lines.push(`STATUS:${e.cancelled ? "CANCELLED" : "CONFIRMED"}`, "END:VEVENT");
-  }
+  for (const e of timed) lines.push(...timedEventLines(e, now));
   for (const e of allDay) {
     lines.push(
       "BEGIN:VEVENT",

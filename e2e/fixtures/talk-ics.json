@@ -1,0 +1,365 @@
+{
+  "masjids": {
+    "M1": {
+      "id": "7a1c0000-0000-4000-8000-0000000001a1",
+      "name": "Masjid Al-Noor",
+      "address": "123 Main St",
+      "city": "Springfield"
+    },
+    "M2": {
+      "id": "7a1c0000-0000-4000-8000-0000000001a2",
+      "name": "Masjid Minimal",
+      "address": null,
+      "city": null
+    },
+    "M3": {
+      "id": "7a1c0000-0000-4000-8000-0000000001a3",
+      "name": "Masjid Al-Falah",
+      "address": "   ",
+      "city": "Riverton"
+    },
+    "M4": {
+      "id": "7a1c0000-0000-4000-8000-0000000001a4",
+      "name": "Masjid Al-Huda; East Campus",
+      "address": "45 Oak Ave, Suite 2",
+      "city": "Riverton"
+    }
+  },
+  "speakers": {
+    "yusuf": {
+      "id": "7a1c0000-0000-4000-8000-0000000001b1",
+      "full_name": "Yusuf Ahmed",
+      "email": "qa-speaker-yusuf@masjid.test"
+    },
+    "maryam": {
+      "id": "7a1c0000-0000-4000-8000-0000000001b2",
+      "full_name": "Maryam Siddiqui",
+      "email": "qa-speaker-maryam@masjid.test"
+    },
+    "bilal": {
+      "id": "7a1c0000-0000-4000-8000-0000000001b3",
+      "full_name": "Bilal Rahman",
+      "email": "qa-speaker-deact@masjid.test"
+    },
+    "hamza": {
+      "id": "7a1c0000-0000-4000-8000-0000000001b4",
+      "full_name": "Hamza Ali",
+      "email": "qa-speaker-unlink@masjid.test"
+    },
+    "abdullah": {
+      "id": "7a1c0000-0000-4000-8000-0000000001b5",
+      "full_name": "عبد الله بن يوسف",
+      "email": null
+    }
+  },
+  "topics": {
+    "sabr": {
+      "id": "7a1c0000-0000-4000-8000-0000000001c1",
+      "title": "Sabr"
+    },
+    "shukr": {
+      "id": "7a1c0000-0000-4000-8000-0000000001c2",
+      "title": "Shukr"
+    },
+    "reflections": {
+      "id": "7a1c0000-0000-4000-8000-0000000001c3",
+      "title": "Reflections; trials, and patience"
+    }
+  },
+  "series": {
+    "ramadan": {
+      "id": "7a1c0000-0000-4000-8000-0000000001d1",
+      "title": "Ramadan Nights"
+    },
+    "kahf": {
+      "id": "7a1c0000-0000-4000-8000-0000000001d2",
+      "title": "Kahf, Fridays"
+    }
+  },
+  "talks": [
+    {
+      "key": "T-JUL",
+      "id": "7a1c0000-0000-4000-8000-000000000001",
+      "title": "Patience in Hardship",
+      "speaker": "yusuf",
+      "masjid": "M1",
+      "topic": "sabr",
+      "series": "ramadan",
+      "notes": "Bring a notebook",
+      "status": "confirmed",
+      "local": {
+        "start": "2027-07-15 19:00",
+        "end": "2027-07-15 20:30"
+      },
+      "startUtc": "2027-07-15T23:00:00.000Z",
+      "endUtc": "2027-07-16T00:30:00.000Z"
+    },
+    {
+      "key": "T-JAN",
+      "id": "7a1c0000-0000-4000-8000-000000000002",
+      "title": "Gratitude in Daily Life",
+      "speaker": "maryam",
+      "masjid": "M1",
+      "topic": "shukr",
+      "series": null,
+      "notes": null,
+      "status": "confirmed",
+      "local": {
+        "start": "2027-01-14 19:00",
+        "end": "2027-01-14 20:30"
+      },
+      "startUtc": "2027-01-15T00:00:00.000Z",
+      "endUtc": "2027-01-15T01:30:00.000Z"
+    },
+    {
+      "key": "T-PAST",
+      "id": "7a1c0000-0000-4000-8000-000000000003",
+      "title": "Seerah Review",
+      "speaker": "yusuf",
+      "masjid": "M1",
+      "topic": null,
+      "series": null,
+      "notes": null,
+      "status": "confirmed",
+      "local": {
+        "start": "2026-11-05 18:30",
+        "end": "2026-11-05 19:30"
+      },
+      "startUtc": "2026-11-05T23:30:00.000Z",
+      "endUtc": "2026-11-06T00:30:00.000Z"
+    },
+    {
+      "key": "T-TBA",
+      "id": "7a1c0000-0000-4000-8000-000000000004",
+      "title": "Open Q&A",
+      "speaker": null,
+      "masjid": "M1",
+      "topic": null,
+      "series": null,
+      "notes": null,
+      "status": "confirmed",
+      "local": {
+        "start": "2027-02-04 19:00",
+        "end": "2027-02-04 20:00"
+      },
+      "startUtc": "2027-02-05T00:00:00.000Z",
+      "endUtc": "2027-02-05T01:00:00.000Z"
+    },
+    {
+      "key": "T-MIN",
+      "id": "7a1c0000-0000-4000-8000-000000000005",
+      "title": "Short Reminder",
+      "speaker": "maryam",
+      "masjid": "M2",
+      "topic": null,
+      "series": null,
+      "notes": null,
+      "status": "confirmed",
+      "local": {
+        "start": "2027-02-11 19:00",
+        "end": "2027-02-11 19:30"
+      },
+      "startUtc": "2027-02-12T00:00:00.000Z",
+      "endUtc": "2027-02-12T00:30:00.000Z"
+    },
+    {
+      "key": "T-SPECIAL",
+      "id": "7a1c0000-0000-4000-8000-000000000006",
+      "title": "Tafsir of Surat al-Kahf; verses 1–10, part 2, with Q&A, notes, and discussion — دروس من سورة الكهف",
+      "speaker": "abdullah",
+      "masjid": "M4",
+      "topic": "reflections",
+      "series": "kahf",
+      "notes": "Line one\nLine two; with, punctuation\nBackslash \\ here\nArabic: بسم الله الرحمن الرحيم",
+      "status": "confirmed",
+      "local": {
+        "start": "2027-01-21 19:00",
+        "end": "2027-01-21 20:30"
+      },
+      "startUtc": "2027-01-22T00:00:00.000Z",
+      "endUtc": "2027-01-22T01:30:00.000Z"
+    },
+    {
+      "key": "T-CANCEL",
+      "id": "7a1c0000-0000-4000-8000-000000000007",
+      "title": "Cancelled Talk",
+      "speaker": "yusuf",
+      "masjid": "M1",
+      "topic": null,
+      "series": null,
+      "notes": null,
+      "status": "cancelled",
+      "local": {
+        "start": "2027-03-04 19:00",
+        "end": "2027-03-04 20:00"
+      },
+      "startUtc": "2027-03-05T00:00:00.000Z",
+      "endUtc": "2027-03-05T01:00:00.000Z"
+    },
+    {
+      "key": "T-DRAFT",
+      "id": "7a1c0000-0000-4000-8000-000000000008",
+      "title": "Draft Talk",
+      "speaker": "yusuf",
+      "masjid": "M1",
+      "topic": null,
+      "series": null,
+      "notes": null,
+      "status": "draft",
+      "local": {
+        "start": "2027-03-11 19:00",
+        "end": "2027-03-11 20:00"
+      },
+      "startUtc": "2027-03-12T00:00:00.000Z",
+      "endUtc": "2027-03-12T01:00:00.000Z"
+    },
+    {
+      "key": "T-LATE",
+      "id": "7a1c0000-0000-4000-8000-000000000009",
+      "title": "Night Prayer Talk",
+      "speaker": "yusuf",
+      "masjid": "M1",
+      "topic": null,
+      "series": null,
+      "notes": null,
+      "status": "confirmed",
+      "local": {
+        "start": "2027-01-14 23:30",
+        "end": "2027-01-15 00:30"
+      },
+      "startUtc": "2027-01-15T04:30:00.000Z",
+      "endUtc": "2027-01-15T05:30:00.000Z"
+    },
+    {
+      "key": "T-DSTSTART",
+      "id": "7a1c0000-0000-4000-8000-00000000000a",
+      "title": "Spring Forward Talk",
+      "speaker": "yusuf",
+      "masjid": "M1",
+      "topic": null,
+      "series": null,
+      "notes": null,
+      "status": "confirmed",
+      "local": {
+        "start": "2027-03-14 19:00",
+        "end": "2027-03-14 20:00"
+      },
+      "startUtc": "2027-03-14T23:00:00.000Z",
+      "endUtc": "2027-03-15T00:00:00.000Z"
+    },
+    {
+      "key": "T-DSTEND",
+      "id": "7a1c0000-0000-4000-8000-00000000000b",
+      "title": "Fall Back Talk",
+      "speaker": "yusuf",
+      "masjid": "M1",
+      "topic": null,
+      "series": null,
+      "notes": null,
+      "status": "confirmed",
+      "local": {
+        "start": "2027-11-07 19:00",
+        "end": "2027-11-07 20:00"
+      },
+      "startUtc": "2027-11-08T00:00:00.000Z",
+      "endUtc": "2027-11-08T01:00:00.000Z"
+    },
+    {
+      "key": "T-SERIES",
+      "id": "7a1c0000-0000-4000-8000-00000000000c",
+      "title": "Series Session",
+      "speaker": "maryam",
+      "masjid": "M3",
+      "topic": null,
+      "series": "ramadan",
+      "notes": null,
+      "status": "confirmed",
+      "local": {
+        "start": "2027-02-18 19:00",
+        "end": "2027-02-18 20:00"
+      },
+      "startUtc": "2027-02-19T00:00:00.000Z",
+      "endUtc": "2027-02-19T01:00:00.000Z"
+    },
+    {
+      "key": "T-INJECT",
+      "id": "7a1c0000-0000-4000-8000-00000000000d",
+      "title": "Evil\"; filename=\"x.html\r\nSet-Cookie: qa=1",
+      "speaker": "yusuf",
+      "masjid": "M1",
+      "topic": null,
+      "series": null,
+      "notes": "Hello\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nSUMMARY:Injected\r\nEND:VEVENT\r\nATTACH:https://evil.example/x",
+      "status": "confirmed",
+      "local": {
+        "start": "2027-02-25 19:00",
+        "end": "2027-02-25 20:00"
+      },
+      "startUtc": "2027-02-26T00:00:00.000Z",
+      "endUtc": "2027-02-26T01:00:00.000Z"
+    },
+    {
+      "key": "T-LONG",
+      "id": "7a1c0000-0000-4000-8000-00000000000f",
+      "title": "Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Lon",
+      "speaker": "yusuf",
+      "masjid": "M1",
+      "topic": null,
+      "series": null,
+      "notes": null,
+      "status": "confirmed",
+      "local": {
+        "start": "2027-04-08 19:00",
+        "end": "2027-04-08 20:00"
+      },
+      "startUtc": "2027-04-08T23:00:00.000Z",
+      "endUtc": "2027-04-09T00:00:00.000Z"
+    },
+    {
+      "key": "T-SLASH",
+      "id": "7a1c0000-0000-4000-8000-000000000010",
+      "title": "Q&A: Fiqh / Usul \\ \"Basics\"",
+      "speaker": "yusuf",
+      "masjid": "M1",
+      "topic": null,
+      "series": null,
+      "notes": null,
+      "status": "confirmed",
+      "local": {
+        "start": "2027-04-15 19:00",
+        "end": "2027-04-15 20:00"
+      },
+      "startUtc": "2027-04-15T23:00:00.000Z",
+      "endUtc": "2027-04-16T00:00:00.000Z"
+    }
+  ],
+  "people": {
+    "O": {
+      "email": "e2e-organizer@masjid.test",
+      "role": "organizer"
+    },
+    "O-REVOKE": {
+      "email": "qa-organizer-revoke@masjid.test",
+      "role": "organizer"
+    },
+    "S": {
+      "email": "qa-speaker-yusuf@masjid.test",
+      "speaker": "yusuf"
+    },
+    "S2": {
+      "email": "qa-speaker-maryam@masjid.test",
+      "speaker": "maryam"
+    },
+    "S-DEACT": {
+      "email": "qa-speaker-deact@masjid.test",
+      "speaker": "bilal"
+    },
+    "S-UNLINK": {
+      "email": "qa-speaker-unlink@masjid.test",
+      "speaker": "hamza"
+    },
+    "U": {
+      "email": "qa-uninvited@masjid.test"
+    }
+  }
+}

@@ -11,7 +11,7 @@ import { execSync, spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { signedInCookies } from "./sign-in.mjs";
 
-const PORT = 3039;
+const PORT = Number(process.env.UPDATE_PORT ?? 3039); // UPDATE_PORT when 3039 is taken by another app
 const url = `http://localhost:${PORT}`;
 let server;
 let failed = 0;
