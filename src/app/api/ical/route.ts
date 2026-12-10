@@ -1,5 +1,5 @@
 import { getEvents, getMasjid, getObservances, getSpeaker, publicClient } from "@/lib/data";
-import { buildCalendar } from "@/lib/ical";
+import { buildCalendar, talkToIcal } from "@/lib/ical";
 import { isUuid } from "@/lib/params";
 import { addDays, todayInZone } from "@/lib/time";
 
@@ -37,15 +37,7 @@ export async function GET(request: Request) {
   const host = url.host;
   const ics = buildCalendar(
     name,
-    events.map((e) => ({
-      uid: `${e.id}@${host}`,
-      start: new Date(e.starts_at),
-      end: new Date(e.ends_at),
-      summary: e.speaker ? `${e.title} — ${e.speaker.full_name}` : e.title,
-      location: [e.masjid?.name, e.masjid?.address, e.masjid?.city].filter(Boolean).join(", "),
-      description: [e.topic?.title, e.series && `Part of ${e.series.title}`, e.notes, `${url.origin}/talks/${e.id}`].filter(Boolean).join("\n"),
-      cancelled: e.status === "cancelled",
-    })),
+    events.map((e) => talkToIcal(e, url.origin)),
     occurrences.map((o) => ({
       uid: `${o.key}-${o.hijri.y}@${host}`,
       start: o.start,
