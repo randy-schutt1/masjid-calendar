@@ -57,10 +57,10 @@ if (!process.argv.includes("--skip-update")) {
   const server = spawn("npx", ["next", "start", "-p", String(PORT), "-H", "127.0.0.1"], { stdio: "ignore" });
   try {
     for (let i = 0; i < 100; i++) {
-      if (await fetch(`http://127.0.0.1:${PORT}/version.json`).then((r) => r.ok).catch(() => false)) break;
+      if (await fetch(`http://localhost:${PORT}/version.json`).then((r) => r.ok).catch(() => false)) break;
       await sleep(200);
     }
-    const t = run(`npm run test:tour -- http://127.0.0.1:${PORT}`, 900);
+    const t = run(`npm run test:tour -- http://localhost:${PORT}`, 900);
     check("REL-2 npm run test:tour: organizer and speaker, iPhone and desktop, pass", t.code === 0 && !/^FAIL/m.test(t.out), tail(t.out));
   } finally {
     server.kill("SIGTERM"); // only the process this script started
@@ -75,7 +75,7 @@ if (!process.argv.includes("--skip-update")) {
   check("REL-3 CHANGELOG.md has a dated 0.2.0 entry that mentions Add to calendar", /0\.2\.0[^\n]*\d{4}-\d{2}-\d{2}/.test(log) && /Add to calendar/.test(log), existsSync("CHANGELOG.md") ? "" : "no CHANGELOG.md");
   const mig = execSync("git diff origin/main --stat -- supabase/migrations", { encoding: "utf8" }).trim() + execSync("git status --porcelain supabase/migrations", { encoding: "utf8" }).trim();
   check("REL-3 supabase/migrations: 0 files added, changed or removed", mig === "", mig);
-  const added = execSync("git diff origin/main -U0 -- src e2e next.config.ts", { encoding: "utf8" }).split("\n").filter((l) => /^\+/.test(l) && /process\.env\.([A-Z_]+)/.test(l) && !/e2e|loadEnvFile/.test(l));
+  const added = execSync("git diff origin/main -U0 -- src next.config.ts", { encoding: "utf8" }).split("\n").filter((l) => /^\+/.test(l) && /process\.env\.([A-Z_]+)/.test(l));
   const names = new Set(added.flatMap((l) => [...l.matchAll(/process\.env\.([A-Z_]+)/g)].map((m) => m[1])));
   const known = new Set(["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "NEXT_PUBLIC_TIME_ZONE", "NEXT_PUBLIC_SITE_NAME", "SUPABASE_SERVICE_ROLE_KEY", "NEXT_PUBLIC_BUILD", "NODE_ENV", "BUILD_ID"]);
   const fresh = [...names].filter((n) => !known.has(n));
