@@ -84,8 +84,9 @@ Test data and preconditions are defined in [README.md](README.md#test-data-local
 - **Category:** A03:2025 Software Supply Chain Failures
 - **Covers:** NF1 · **Type:** integration (scan) · **Priority:** P0 · **Runner:** anyone with the repo, with `osv-scanner` installed (installing it needs the owner's approval)
 - **Steps:** Run `~/.claude/skills/build/bin/security-scan.sh <repo> <repo>/docs/build/scans`. Read the `deps` line.
-- **Expected:** `PASS    deps ...`.
-  - `FAIL` fails this test.
+- **Expected:** `PASS    deps ...`, or `FAIL` where every finding is pre-existing.
+  - A finding fails this test only if this change adds the vulnerable package or upgrades into it. That means its package@version is not in the base commit's lockfile.
+  - Findings whose package@version is already in the base commit's lockfile are pre-existing. The QA report lists each one for the owner (package, version, advisory id, and the dependency that pulls it in), and they do not fail SEC-5.
   - `NOT RUN` is reported as NOT RUN, never as a pass, and goes in HANDOFF under External blockers.
 
 ### SEC-6 Secret scan (gitleaks, redacted)
