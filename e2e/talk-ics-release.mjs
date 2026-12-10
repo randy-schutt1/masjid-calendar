@@ -10,7 +10,7 @@
 // REL-3: version, CHANGELOG, no migration, no new env var names, env files ignored.
 //   Version and CHANGELOG are release-engineer's step, so these fail until then.
 //   (The Vercel env var list needs the Vercel CLI: `vercel env ls`, read by release-engineer.)
-// Local Supabase only. Ports 3039 and 4713 must be free.
+// Local Supabase only. Ports 4713 and (UPDATE_PORT, default 3039) must be free.
 import { execSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -28,7 +28,8 @@ const run = (cmd, timeout = 600) => {
 const tail = (s, n = 2) => s.trim().split("\n").slice(-n).join(" | ");
 
 // SEC-5, SEC-6
-const scan = [`${homedir()}/.claude/skills/build/bin/security-scan.sh`, "../../../../../../forge/claude-skills/build/bin/security-scan.sh"].find(existsSync);
+// SECURITY_SCAN overrides the path (the skill is not installed under ~/.claude/skills/build yet on every machine).
+const scan = [process.env.SECURITY_SCAN, `${homedir()}/.claude/skills/build/bin/security-scan.sh`].filter(Boolean).find(existsSync);
 if (!scan) {
   check("SEC-5 dependency scan (osv-scanner)", false, "NOT RUN: security-scan.sh not found");
   check("SEC-6 secret scan (gitleaks)", false, "NOT RUN: security-scan.sh not found");
