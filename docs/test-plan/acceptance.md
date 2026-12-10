@@ -31,12 +31,12 @@ The "not-found reply" is a response with HTTP 404 whose body, as the browser sho
 - **Covers:** R1.2, R2.7, R1 accessibility (2.1.1, 2.1.2, 2.5.2) · **Type:** e2e · **Priority:** P0 · **Runner:** anyone with the repo
 - **Preconditions:** P-LOCAL. Signed in as O on T-JUL's page.
 - **Steps:**
-  1. Chromium desktop, then WebKit desktop: (a) click the control; (b) reload, reach the control with Tab alone, press Enter, then press Tab and Shift+Tab; (c) press the mouse down on the control, move 100 px off it, and release.
+  1. Chromium desktop, then WebKit desktop: (a) click the control; (b) reload, reach the control by keyboard alone, press Enter, then move focus forward once and back once. Chromium uses Tab and Shift+Tab. WebKit uses Option+Tab and Option+Shift+Tab, because Safari's default Tab key reaches only form fields unless the user turns on "Press Tab to highlight each item"; (c) press the mouse down on the control, move 100 px off it, and release.
   2. WebKit with the iPhone profile that `npm run test:update` uses: tap the control.
   3. In every activation, record the URL the browser requests for the file. Repeat 1(a) signed in as S and record that URL.
 - **Expected:**
   - Every activation in 1(a), 1(b) and 2 gives exactly 1 download whose suggested name ends in `.ics`. The tab's address is unchanged, and the context still has exactly 1 open page.
-  - In 1(b), focus leaves the control on Tab and returns on Shift+Tab, so focus is not trapped.
+  - In 1(b), focus leaves the control on the forward key and returns on the back key, so focus is not trapped.
   - In 1(c), there are 0 downloads.
   - Step 3: the file address contains `7a1c0000-0000-4000-8000-000000000001`. O's and S's addresses are the same string. Neither contains either person's email, feed token or user id, or any cookie value, raw or URL-encoded.
 
@@ -162,7 +162,9 @@ The "not-found reply" is a response with HTTP 404 whose body, as the browser sho
 
   Then request it with T-JUL's id in upper case.
 - **Expected:**
-  - Each of the 11 replaced ids gets the not-found reply. The 2,000-character one may instead get HTTP 414 from the platform.
+  - Each of the 11 replaced ids gets the not-found reply, with two exceptions:
+    - The 2,000-character one may instead get HTTP 414 from the platform.
+    - The empty id (`/talks//event.ics`) gets a 308 redirect followed by a 404, with no talk details at any step.
   - None of them gets a 5xx, and none contains `BEGIN:VCALENDAR`, an unescaped `<script>`, a stack trace, SQL text, `postgres`, `supabase` or `PGRST`.
   - The upper-case id gets either T-JUL's file or the not-found reply, never another talk and never a 5xx.
 

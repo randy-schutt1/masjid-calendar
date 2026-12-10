@@ -26,13 +26,14 @@ Standard: **WCAG 2.2, Level AA**, as given in the `web-accessibility` skill (ver
 - **Steps:** At 1280×800 (Chromium) and at 375×812 (WebKit, iPhone profile):
   1. Measure the control's clickable box.
   2. Read the text colour and the effective background at rest, on hover (desktop) and on focus.
-  3. Measure any visible boundary or icon against the colour next to it.
+  3. Measure the contrast of the control's text and its icon (if it has one) against the control's background. Text is measured under 1.4.3, and the icon under 1.4.11, which the `web-accessibility` skill words as "UI components have 3:1 contrast". The outline border is not measured: the visible label identifies the control, so the border is not needed to identify it.
   4. Screenshot the control unfocused and focused, and measure the focus indicator against the colour next to it.
   5. Scroll so the control is at the top edge, then the bottom edge, of the viewport, and Tab to it each time.
+  - Keyboard in the WebKit run: reach the control in steps 4 and 5 with Option+Tab instead of Tab, because Safari's default Tab key reaches only form fields unless "Press Tab to highlight each item" is on. The Chromium run uses plain Tab.
 - **Expected:**
   - Step 1: at 1280 wide, at least 24 × 24 CSS px. At 375 wide, at least 44 CSS px tall and at least 24 CSS px wide.
   - Step 2: text contrast is at least 4.5:1 in each state. If the text is large (at least 18 px, or at least 14 px bold), at least 3:1.
-  - Step 3: at least 3:1. If there is no boundary or icon, this value is not applicable.
+  - Step 3: the text against the control's background is at least 4.5:1, or at least 3:1 if large (1.4.3). The icon against the control's background is at least 3:1 (1.4.11). If there is no icon, the icon value is not applicable.
   - Step 4: the screenshots differ in the control's area, and the indicator has at least 3:1 contrast.
   - Step 5: part of the control is visible each time, not covered by a sticky header, footer or the onboarding tour.
   - Throughout: 0 animations are running on the control after load, after hover, and 1 second after activation.
