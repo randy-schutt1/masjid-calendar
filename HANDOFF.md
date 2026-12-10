@@ -6,7 +6,6 @@ Written 2026-12-10, at the release of 0.2.0 ("Add to calendar" on a talk). This 
 - **Release**: 0.2.0, branch `feat/add-talk-to-calendar`, squash-merged to `main`; merging deploys production through Vercel's Git integration. Before it, production served build `dpl_Hks6B2A8w8ABra8wW9Dd9xatZRNj` (0.1.0).
 - **Live**: https://masjid-calendar.vercel.app. Check `/version.json`: its build should differ from the one above.
 - **Built**: "Add to calendar" button on a confirmed talk's page, serving `/talks/[id]/event.ics` (sign-in session, `404 Talk not found.` for anything not deliverable). No migration, no new env vars. `CHANGELOG.md` starts with this release.
-- `package-lock.json` still says 0.1.0 on purpose: the locked test SEC-7 requires it identical to `origin/main`. Next release that is allowed to touch the lockfile can fix the root version.
 
 ## Checked
 - `npm run typecheck`, `npm run lint`: clean. `npm test`: 34/34.
@@ -34,8 +33,7 @@ T-SPECIAL title: `Tafsir of Surat al-Kahf; verses 1–10, part 2, with Q&A, note
 4. **REL-4 step 4 with a real talk** (optional, needs a talk id from MAN-2): `node e2e/talk-ics-live.mjs <talk-id>` should land on the sign-in page with no download.
 
 ## Known and left
-- `osv-scanner` reports `cross-spawn` 7.0.6 and `minimatch` 10.2.6. Both were already on `main` (dev tooling) and are not from this release. Follow-up: update them in their own change. Report: `docs/build/scans/osv.json`.
-- `package-lock.json` root version is 0.1.0 (see above).
+- Fixed in 0.2.1 (`chore/deps-advisories`, PR #9, 2026-12-10): `cross-spawn` 7.0.6 → 7.1.2 and `minimatch` 10.2.6 → 11.0.12 (via typescript-eslint and shadcn 4.24.1), and the `package-lock.json` root version is synced to 0.2.0. `osv-scanner scan source -r .` reports 0 vulnerabilities on that branch.
 
 ## The one next action
 Owner: run MAN-1 to MAN-3 above and tell the next session which passed.
