@@ -57,3 +57,5 @@ No service worker, no offline copy. The build name (`VERCEL_DEPLOYMENT_ID`, else
 - `npm run test:tour -- [url]` — WebKit tour proof, organizer + speaker, iPhone + desktop, against a running dev server (default http://localhost:3038)
 - `npm run invite -- someone@example.com [admin]` — invite an organizer (needs `SUPABASE_SERVICE_ROLE_KEY`)
 - Local mail (magic links): Mailpit at http://127.0.0.1:55424
+
+For current work in progress, read HANDOFF.md if it exists.
