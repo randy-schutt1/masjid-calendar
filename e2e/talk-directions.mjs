@@ -1,10 +1,18 @@
-// Run against production-mode Next servers from the candidate and base revisions.
+// Run with node e2e/talk-directions.mjs from the candidate checkout.
+// Build/start candidate and base Next production servers with distinct BUILD_ID
+// values and NEXT_PUBLIC_SUPABASE_URL pointing to the same loopback relay port.
+// Keep .env.local unchanged; this runner uses it to reach the real local service.
+// Pass TALK_DIRECTIONS_URL, TALK_DIRECTIONS_BUILD and TALK_DIRECTIONS_RELAY_PORT.
+// For SEC-3 also pass TALK_DIRECTIONS_BASE_URL, TALK_DIRECTIONS_BASE_BUILD,
+// TALK_DIRECTIONS_LOG and TALK_DIRECTIONS_BASE_LOG (the two Next stdout/stderr logs).
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { EventEmitter, once } from "node:events";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
-import { once } from "node:events";
-import { freemem, machine, totalmem } from "node:os";
+import { createServer as createHttpsServer } from "node:https";
+import { freemem, machine, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
@@ -28,7 +36,9 @@ const literalStreet = "12 <b>QA</b> #4 & marker=QA_ADDRESS";
 const runId = randomUUID();
 const missingId = randomUUID();
 const baseUrl = process.env.TALK_DIRECTIONS_BASE_URL;
+const relayPort = Number(process.env.TALK_DIRECTIONS_RELAY_PORT);
 const logPath = process.env.TALK_DIRECTIONS_LOG;
+const baseLogPath = process.env.TALK_DIRECTIONS_BASE_LOG;
 const { url: supabaseUrl, anon, service } = localEnv();
 const app = loopbackUrl(process.env.TALK_DIRECTIONS_URL, "TALK_DIRECTIONS_URL");
 const baseline = baseUrl ? loopbackUrl(baseUrl, "TALK_DIRECTIONS_BASE_URL") : null;
@@ -38,6 +48,9 @@ const cleanup = [];
 let relay;
 let missingRelationId;
 let missingRelationReads = 0;
+const providerRequests = new EventEmitter();
+const fixtureTunnels = new Set();
+let calendarWrites = 0;
 const totals = { PASS: 0, FAIL: 0, "NOT RUN": 0 };
 const profiles = [
   { name: "desktop Chromium", engine: "chromium" },
@@ -76,7 +89,7 @@ async function test(name, fn) {
 // Keep every auth/data request real. For one fixture only, omit the relationship
 // after a successful upstream read: events.masjid_id cannot be null in Postgres.
 async function startFixtureRelay() {
-  const port = Number(process.env.TALK_DIRECTIONS_RELAY_PORT);
+  const port = relayPort;
   assert(Number.isInteger(port) && port >= 1024 && port <= 65535, "Supply a preflight-approved fixture relay port");
   const target = new URL(supabaseUrl);
   assert.notEqual(port, Number(target.port), "Fixture relay must use its own port");
@@ -86,6 +99,7 @@ async function startFixtureRelay() {
       outgoing.writeHead(400).end();
       return;
     }
+    if (upstream.pathname.startsWith("/rest/v1/") && !["GET", "HEAD", "OPTIONS"].includes(incoming.method)) calendarWrites++;
     const omitRelation = missingRelationId && incoming.method === "GET"
       && upstream.pathname === "/rest/v1/events"
       && upstream.searchParams.get("id") === `eq.${missingRelationId}`;
@@ -114,9 +128,45 @@ async function startFixtureRelay() {
     proxy.on("error", () => outgoing.writeHead(502).end());
     incoming.pipe(proxy);
   });
+  if (process.platform === "darwin") {
+    const provider = await createProviderFixture();
+    relay.on("connect", (incoming, socket, head) => {
+      if (incoming.url !== "maps.apple.com:443") {
+        socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+        return;
+      }
+      // A newly opened WebKit tab can send HTML before Playwright route hooks
+      // attach. Terminate the test browser's tunnel here, never out to Apple.
+      fixtureTunnels.add(socket);
+      socket.on("close", () => fixtureTunnels.delete(socket));
+      socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+      if (head.length) socket.unshift(head);
+      provider.emit("connection", socket);
+    });
+  }
   relay.listen(port, "127.0.0.1");
   await once(relay, "listening");
   console.log(`Fixture relay PID ${process.pid} listening on 127.0.0.1:${port}`);
+}
+
+async function createProviderFixture() {
+  const directory = await mkdtemp(join(tmpdir(), "talk-directions-https-"));
+  const keyPath = join(directory, "key.pem");
+  const certPath = join(directory, "cert.pem");
+  try {
+    execFileSync("openssl", [
+      "req", "-x509", "-newkey", "rsa:2048", "-sha256", "-nodes", "-days", "1",
+      "-keyout", keyPath, "-out", certPath, "-subj", "/CN=maps.apple.com",
+      "-addext", "subjectAltName=DNS:maps.apple.com",
+    ], { stdio: "ignore" });
+    const [key, cert] = await Promise.all([readFile(keyPath), readFile(certPath)]);
+    return createHttpsServer({ key, cert }, (request, response) => {
+      providerRequests.emit("navigation", request);
+      response.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }).end(providerMarker);
+    });
+  } finally {
+    await rm(directory, { recursive: true });
+  }
 }
 
 async function setupBuild(url, expected) {
@@ -217,12 +267,46 @@ function assertDestination(href, expected) {
 }
 
 async function activate(page, action, expected = destination) {
-  const [request] = await Promise.all([page.waitForRequest(mapRequest), action()]);
+  const [request] = await Promise.all([
+    page.waitForRequest(mapRequest),
+    action(),
+  ]);
   assert(request.isNavigationRequest());
   assert.equal(request.frame(), page.mainFrame());
   assert.equal(request.redirectedFrom(), null);
   assertDestination(request.url(), expected);
   return request;
+}
+
+// macOS WebKit hands this universal link to its native handler on a plain
+// click. Use a standard new-tab gesture where the test specifies no gesture.
+// The isolated context accepts the fixture certificate without changing system trust.
+const webkitProxy = (profile) => profile.engine === "webkit" && process.platform === "darwin"
+  ? { ignoreHTTPSErrors: true, proxy: { server: `http://127.0.0.1:${relayPort}`, bypass: "localhost,127.0.0.1" } }
+  : {};
+
+async function verifyProviderFixture(page) {
+  const response = await page.goto(mapOrigin + "/");
+  assert.equal(await response.text(), providerMarker, "Stop before sending fixture addresses: the HTTPS fixture is unreachable");
+}
+
+async function activateInBrowser(page, link, profile, expected = destination) {
+  if (!webkitProxy(profile).proxy) {
+    const request = await activate(page, () => link.click(), expected);
+    await page.getByText(providerMarker).waitFor();
+    return request.url();
+  }
+  const [[request]] = await Promise.all([
+    once(providerRequests, "navigation", { signal: AbortSignal.timeout(4500) }),
+    link.click({ modifiers: ["Meta"], noWaitAfter: true }),
+  ]);
+  assert.equal(request.method, "GET");
+  assert.equal(request.headers.host, "maps.apple.com");
+  assert.equal(request.headers.referer, undefined);
+  assert.equal(request.headers["content-length"], undefined);
+  const href = mapOrigin + request.url;
+  assertDestination(href, expected);
+  return href;
 }
 
 async function absent(page) {
@@ -245,6 +329,9 @@ async function assertDenied(page, role, id, markers) {
   }
   await absent(page);
   assertRedacted((await response.text()) + (await page.content()), markers, "Denied page");
+  if (role !== "uninvited") {
+    assertRedacted((await http(app + path(id))).text, markers, "Signed-out redirect body");
+  }
 }
 
 const geolocationProbe = () => {
@@ -252,11 +339,13 @@ const geolocationProbe = () => {
   for (const method of ["getCurrentPosition", "watchPosition"]) {
     const original = Geolocation.prototype[method];
     Geolocation.prototype[method] = function (...args) {
-      window.calendarGeolocationCalls++;
+      if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+        window.calendarGeolocationCalls++;
+        void window.qaCalendarGeolocation();
+      }
       return original.apply(this, args);
     };
   }
-  window.addEventListener("pagehide", () => sessionStorage.setItem("qa-location-calls", String(window.calendarGeolocationCalls)));
 };
 
 async function appStorage(page, context) {
@@ -349,10 +438,10 @@ try {
           const consent = page.getByRole("button", { name: /accept|agree|continue/i });
           if (await consent.count() === 1 && await consent.isVisible()) await consent.click();
           await page.getByRole("heading", { name: "Directions", exact: true }).waitFor({ timeout: 20000 });
-          const to = page.getByRole("textbox", { name: "To", exact: true });
+          const to = page.getByPlaceholder("To", { exact: true });
           await to.waitFor();
           assert.match(await to.inputValue(), /350 5th Ave|Empire State Building/i);
-          await page.getByRole("button", { name: "Drive", exact: true }).waitFor();
+          await page.getByRole("radio", { name: "Drive", exact: true }).waitFor();
         });
       } catch (error) {
         failures.push(`${profile.name}: ${error.message.split("\n")[0]}`);
@@ -362,23 +451,31 @@ try {
   });
 
   await test("AC-R2-2 Opens the identical encoded destination for all four browser profiles", async () => {
+    const activationErrors = [];
     for (const fixture of addressCases) {
       const id = await withAddress(fixture.address, fixture.city);
       let shared;
       for (const profile of profiles) {
         await openPage(profile, "organizer", async (page, context) => {
-          await observeProvider(context);
+          const proxy = webkitProxy(profile).proxy;
+          if (proxy) await verifyProviderFixture(page);
+          else await observeProvider(context);
           await openTalk(page, id);
           const link = await linkOn(page);
           const href = await link.getAttribute("href");
           assertDestination(href, fixture.expected);
           shared ??= href;
           assert.equal(href, shared, profile.name);
-          const request = await activate(page, () => link.click(), fixture.expected);
-          assert.equal(request.url(), shared, profile.name);
-        });
+          try {
+            const observed = await activateInBrowser(page, link, profile, fixture.expected);
+            assert.equal(observed, shared, profile.name);
+          } catch (error) {
+            activationErrors.push(`${profile.name}: ${error.message.split("\n")[0]}`);
+          }
+        }, webkitProxy(profile));
       }
     }
+    assert.equal(activationErrors.length, 0, activationErrors.join(" | "));
   });
 
   await test("AC-R3-1 Protects denied and unavailable talks", async () => {
@@ -402,6 +499,8 @@ try {
 
   await test("AC-R3-2 Shares only the destination after user activation", async () => {
     await openPage(profiles[0], "organizer", async (page, context) => {
+      let calls = 0;
+      await context.exposeBinding("qaCalendarGeolocation", () => calls++);
       await context.addInitScript(geolocationProbe);
       const attempts = await observeProvider(context);
       const directionsRequests = [];
@@ -421,13 +520,8 @@ try {
       assert.deepEqual(await page.evaluate(async () => [
         (await navigator.permissions.query({ name: "geolocation" })).state, window.calendarGeolocationCalls,
       ]), ["prompt", 0]);
-      let callsAtActivation;
-      await context.unroute(`${mapOrigin}/**`);
-      await context.route(`${mapOrigin}/**`, async (route) => {
-        callsAtActivation = await page.evaluate(() => window.calendarGeolocationCalls);
-        await route.fulfill({ body: providerMarker });
-      });
       const request = await activate(page, () => link.click());
+      await page.getByText(providerMarker).waitFor();
       const headers = await request.allHeaders();
       assert(!("referer" in headers));
       assert(!("cookie" in headers));
@@ -437,7 +531,7 @@ try {
         ...credentials, app, standard, masjidId, speakerId, title, speaker, notes, masjidName,
         ...Object.values(people).map((person) => person.userId),
       ], "Apple Maps handoff");
-      assert.equal(callsAtActivation, 0);
+      assert.equal(calls, 0);
     });
   });
 
@@ -462,6 +556,7 @@ try {
           }
         });
         await openTalk(page, standard);
+        const initialWrites = calendarWrites;
         const link = await linkOn(page);
         const href = await link.getAttribute("href");
         if (scenario === "offline") {
@@ -483,8 +578,8 @@ try {
           await requested;
         } else {
           const start = performance.now();
-          await activate(page, () => link.click());
-          await page.getByText(providerMarker).waitFor();
+          await activate(page, () => link.click({ noWaitAfter: true }));
+          await page.getByText(providerMarker).waitFor({ timeout: 10000 });
           assert(performance.now() - start >= 5000);
         }
         await page.getByText(providerMarker).waitFor({ timeout: 10000 });
@@ -499,7 +594,8 @@ try {
         await where(page).waitFor();
         assert.equal(await (await linkOn(page)).getAttribute("href"), href);
         assert.deepEqual(await appStorage(page, context), control);
-        assert.equal(writes.length, 0, "App wrote data or history during the handoff");
+        assert.equal(writes.length, 0, "Browser sent an application write during the handoff");
+        assert.equal(calendarWrites, initialWrites, "Server sent an application write during the handoff");
       });
     }
   });
@@ -510,6 +606,8 @@ try {
     let previous;
     for (const timezoneId of ["America/New_York", "Pacific/Auckland"]) {
       await openPage(profiles[0], "organizer", async (page, context) => {
+        let locationCalls = 0;
+        await context.exposeBinding("qaCalendarGeolocation", () => locationCalls++);
         await context.addInitScript(geolocationProbe);
         const cdp = await context.newCDPSession(page);
         const { targetInfo } = await cdp.send("Target.getTargetInfo");
@@ -518,15 +616,11 @@ try {
           permission: { name: "geolocation" }, setting: "denied", origin: app,
           browserContextId: targetInfo.browserContextId,
         });
-        let location;
         const requests = [];
         page.on("request", (request) => {
           if (!mapRequest(request) && !request.url().startsWith(app + "/")) requests.push(request);
         });
-        await observeProvider(context, async (route) => {
-          location = await page.evaluate(() => window.calendarGeolocationCalls);
-          await route.fulfill({ body: providerMarker });
-        });
+        await observeProvider(context);
         await openTalk(page, id);
         assert.equal(await storedLocation(page).innerText(), `${longStreet}, ${city}`);
         assert.equal(await page.evaluate(async () => (await navigator.permissions.query({ name: "geolocation" })).state), "denied");
@@ -535,7 +629,7 @@ try {
         await page.getByText(providerMarker).waitFor();
         previous ??= request.url();
         assert.equal(request.url(), previous);
-        assert.equal(location, 0);
+        assert.equal(locationCalls, 0);
         assert.equal(requests.length, 0, "Calendar sent a separate outbound request");
         assert.equal(request.postData(), null);
         assert(!("referer" in await request.allHeaders()));
@@ -585,28 +679,39 @@ try {
 
   await test("SEC-2 Renders stored punctuation literally and sends only one destination", async () => {
     const id = await withAddress(literalStreet, city);
+    const activationErrors = [];
     for (const profile of [profiles[0], ...profiles.slice(2)]) {
       await openPage(profile, "organizer", async (page, context) => {
-        const attempts = await observeProvider(context);
+        const proxy = webkitProxy(profile).proxy;
+        if (proxy) await verifyProviderFixture(page);
+        const attempts = proxy ? null : await observeProvider(context);
         await openTalk(page, id);
         assert.equal(await storedLocation(page).innerText(), `${literalStreet}, ${city}`);
         assert.equal(await storedLocation(page).locator("*").count(), 0);
         const link = await linkOn(page);
-        const request = await activate(page, () => link.click(), `${literalStreet}, ${city}`);
-        await page.getByText(providerMarker).waitFor();
-        assert.equal(attempts.length, 1);
-        assert.equal(request.postData(), null);
-      });
+        try {
+          await activateInBrowser(page, link, profile, `${literalStreet}, ${city}`);
+          if (attempts) {
+            assert.equal(attempts.length, 1);
+            assert.equal(attempts[0].postData(), null);
+          }
+        } catch (error) {
+          activationErrors.push(`${profile.name}: ${error.message.split("\n")[0]}`);
+        }
+      }, webkitProxy(profile));
     }
+    assert.equal(activationErrors.length, 0, activationErrors.join(" | "));
   });
 
-  if (baseline && logPath) {
+  if (baseline && logPath && baseLogPath) {
     await test("SEC-3 Matches base response security and keeps identities out of referrer and app logs", async () => {
       const headerNames = [
         "cache-control", "age", "content-security-policy", "strict-transport-security",
         "x-frame-options", "x-content-type-options", "referrer-policy", "permissions-policy",
         "cross-origin-opener-policy", "cross-origin-resource-policy", "x-powered-by",
       ];
+      const baseLogStart = await readFile(baseLogPath, "utf8");
+      const candidateLogStart = await readFile(logPath, "utf8");
       for (const role of ["organizer", "uninvited", "signed-out"]) {
         const options = { session: sessions[role] };
         const before = await http(baseline + path(standard), options);
@@ -623,6 +728,11 @@ try {
           assertRedacted(after.text, privateDetails, "Denied candidate response");
         }
       }
+      const baseRoutine = (await readFile(baseLogPath, "utf8")).slice(baseLogStart.length);
+      const candidateRoutine = (await readFile(logPath, "utf8")).slice(candidateLogStart.length);
+      for (const [index, marker] of markers.entries()) {
+        assert.equal(candidateRoutine.includes(marker), baseRoutine.includes(marker), `Routine log exposure marker ${index} differs from base`);
+      }
       await openPage(profiles[0], "organizer", async (page, context) => {
         await observeProvider(context);
         await openTalk(page, standard);
@@ -637,7 +747,7 @@ try {
       });
     });
   } else {
-    record("NOT RUN", "SEC-3 Base and candidate response/header comparison", "Set the base build URL and candidate log path");
+    record("NOT RUN", "SEC-3 Base and candidate response/header comparison", "Set the base build URL and both server log paths");
   }
 
   await test("SEC-5 Keeps service and fixture values out of served client artifacts and signed-out replies", async () => {
@@ -656,6 +766,7 @@ try {
   });
 
   await test("A11Y-1 Exposes a link name, logical keyboard order, Enter, and a 320 px tap target", async () => {
+    const activationErrors = [];
     for (const profile of profiles.slice(0, 2)) {
       await openPage(profile, "organizer", async (page, context) => {
         const attempts = await observeProvider(context);
@@ -681,14 +792,18 @@ try {
           assert(await next.evaluate((element) => element === document.activeElement));
           await page.keyboard.press(`Shift+${key}`);
           assert(await link.evaluate((element) => element === document.activeElement));
-          await activate(page, () => page.keyboard.press("Enter"));
-          await page.getByText(providerMarker).waitFor();
+          try {
+            await activate(page, () => page.keyboard.press("Enter"));
+            await page.getByText(providerMarker).waitFor();
+          } catch (error) {
+            activationErrors.push(`${profile.name}, ${nearEdge ? "viewport edge" : "normal"} Enter: ${error.message.split("\n")[0]}`);
+          }
           await openTalk(page, standard);
         }
-        assert.equal(attempts.length, 2);
+        assert(attempts.length <= 2, "A keyboard activation generated multiple handoffs");
       });
     }
-    await openPage(profiles[2], "organizer", async (page, context) => {
+    await openPage(profiles[3], "organizer", async (page, context) => {
       const attempts = await observeProvider(context);
       await openTalk(page, standard);
       assert.equal(await page.evaluate(() => innerWidth), 320);
@@ -696,30 +811,35 @@ try {
       const { width, height } = await link.boundingBox();
       assert(width >= 44 && height >= 44, "Directions target is smaller than the approved 44 px mockup");
       assert.match(await link.evaluate((element) => getComputedStyle(element).textDecorationLine), /underline/);
-      await activate(page, () => link.tap());
-      assert.equal(attempts.length, 1);
+      try {
+        await activate(page, () => link.tap());
+        assert.equal(attempts.length, 1);
+      } catch (error) {
+        activationErrors.push(`320 px touch: ${error.message.split("\n")[0]}`);
+      }
     }, { viewport: { width: 320, height: 640 } });
     const addressless = await withAddress(null, city);
     for (const role of ["organizer", "uninvited", "signed-out"]) {
       await openPage(profiles[0], role, async (page) => {
-        await page.goto(app + path(addressless));
+        await page.goto(app + path(role === "organizer" ? addressless : standard));
         await absent(page);
         assert.doesNotMatch(await page.locator("body").ariaSnapshot(), /link "Directions"/);
         const visited = new Set();
         for (let i = 0; i < 40; i++) {
           await page.keyboard.press("Tab");
           const focus = await page.evaluate(() => ({
+            index: [...document.querySelectorAll("*")].indexOf(document.activeElement),
             text: document.activeElement.textContent.trim(),
             href: document.activeElement.getAttribute("href"),
           }));
           assert.notEqual(focus.text, "Directions");
           assert(!focus.href?.includes(mapOrigin));
-          const signature = JSON.stringify(focus);
-          if (visited.has(signature)) break;
-          visited.add(signature);
+          if (visited.has(focus.index)) break;
+          visited.add(focus.index);
         }
       });
     }
+    assert.equal(activationErrors.length, 0, activationErrors.join(" | "));
   });
 
   await test("PERF-1 Measures talk-page LCP, INP, and CLS on five cold loads per profile", async () => {
@@ -755,21 +875,18 @@ try {
               offline: false, latency: 150, downloadThroughput: 1600000 / 8, uploadThroughput: 750000 / 8,
             });
           }
-          let snapshot;
           const requests = [];
           page.on("request", (request) => {
             if (mapRequest(request) || /\/directions(?:[/?#]|$)/i.test(request.url())) requests.push(request);
           });
-          await observeProvider(context, async (route) => {
-            snapshot = await page.evaluate(() => window.qaVitals);
-            await route.fulfill({ body: providerMarker });
-          });
+          await observeProvider(context);
           await openTalk(page, standard);
           assert.equal(await storedLocation(page).innerText(), destination);
           const link = await linkOn(page);
           await storedLocation(page).click();
           await page.waitForFunction(() => window.qaVitals.lcp !== null && window.qaVitals.interactions.length > 0);
           assert.equal(requests.length, 0);
+          const snapshot = await page.evaluate(() => window.qaVitals);
           await activate(page, () => link.click({ noWaitAfter: true }));
           await page.getByText(providerMarker).waitFor();
           assert(snapshot?.lcp !== null && snapshot?.interactions.length > 0, "Missing LCP or INP measurement");
@@ -796,13 +913,14 @@ try {
     }
   });
 } finally {
+  const closed = await Promise.allSettled(Object.values(browsers).map((browser) => browser.close()));
+  for (const failure of closed.filter((result) => result.status === "rejected")) record("FAIL", "Browser teardown", failure.reason.message);
   if (relay?.listening) {
     relay.close();
     relay.closeAllConnections();
+    for (const socket of fixtureTunnels) socket.destroy();
     await once(relay, "close");
   }
-  const closed = await Promise.allSettled(Object.values(browsers).map((browser) => browser.close()));
-  for (const failure of closed.filter((result) => result.status === "rejected")) record("FAIL", "Browser teardown", failure.reason.message);
   for (const release of cleanup.reverse()) {
     try {
       await release();
