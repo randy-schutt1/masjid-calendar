@@ -2,12 +2,13 @@
 // Build/start candidate and base Next production servers with distinct BUILD_ID
 // values and NEXT_PUBLIC_SUPABASE_URL pointing to the same loopback relay port.
 // Keep .env.local unchanged; this runner uses it to reach the real local service.
+// SEC-1 uses the existing loopback Supabase stack and its local Auth container.
 // Pass TALK_DIRECTIONS_URL, TALK_DIRECTIONS_BUILD and TALK_DIRECTIONS_RELAY_PORT.
 // For SEC-3 also pass TALK_DIRECTIONS_BASE_URL, TALK_DIRECTIONS_BASE_BUILD,
 // TALK_DIRECTIONS_LOG and TALK_DIRECTIONS_BASE_LOG (the two Next stdout/stderr logs).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createPrivateKey, randomUUID, sign } from "node:crypto";
 import { EventEmitter, once } from "node:events";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
@@ -318,6 +319,58 @@ function assertRedacted(payload, values, label) {
   assert(values.filter(Boolean).every((value) => !payload.includes(value)), `${label} contains a private value`);
 }
 
+async function expiredFixture() {
+  const session = await signIn("organizer", app);
+  assert.equal(new URL(supabaseUrl).origin, "http://127.0.0.1:55421", "SEC-1 requires the isolated Masjid Calendar Auth service");
+  assert.equal(session.cookies.length, 1, "Expected the disposable sign-in to fit one SSR cookie");
+  const [cookie] = session.cookies;
+  assert(cookie.value.startsWith("base64-"), "Expected a base64url SSR session");
+  const data = JSON.parse(Buffer.from(cookie.value.slice("base64-".length), "base64url"));
+  assert(data.access_token === session.accessToken && Boolean(data.refresh_token), "Expected this fixture's Auth session in its cookie");
+
+  const [header, payload] = session.accessToken.split(".");
+  const { alg, kid } = JSON.parse(Buffer.from(header, "base64url"));
+  const claims = JSON.parse(Buffer.from(payload, "base64url"));
+  assert(alg === "ES256" && kid && claims.sub === session.userId, "Expected ES256 claims for the disposable organizer");
+  // Backdate only the disposable viewer's existing claims. Read the running
+  // local Auth container's key into memory. Never log or persist key material.
+  let configuredKeys;
+  try {
+    configuredKeys = JSON.parse(execFileSync("docker", [
+      "exec", "supabase_auth_masjid-calendar", "printenv", "GOTRUE_JWT_KEYS",
+    ], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+  } catch {
+    assert.fail("Could not read the isolated Auth JWT key setting");
+  }
+  const keys = Array.isArray(configuredKeys) ? configuredKeys : configuredKeys.keys;
+  const signingJwk = keys?.find((key) => key.kid === kid && key.kty === "EC" && key.d);
+  assert(Boolean(signingJwk), "No matching local private signing key for the disposable test session");
+  const expired = Math.floor(Date.now() / 1000) - 120;
+  const body = Buffer.from(JSON.stringify({ ...claims, iat: expired - 3600, exp: expired })).toString("base64url");
+  const unsigned = `${header}.${body}`;
+  const signature = sign("sha256", Buffer.from(unsigned), {
+    key: createPrivateKey({ key: signingJwk, format: "jwk" }),
+    dsaEncoding: "ieee-p1363",
+  }).toString("base64url");
+  const expiredToken = `${unsigned}.${signature}`;
+  const auth = createClient(supabaseUrl, anon, { auth: { persistSession: false } }).auth;
+  const { error: expiry } = await auth.getUser(expiredToken);
+  assert(expiry?.code === "bad_jwt" && /expir/i.test(expiry.message), "Real local Auth did not reject the signed JWT as expired");
+
+  const { error: revoke } = await admin().auth.admin.signOut(session.accessToken, "local");
+  assert(!revoke, "Could not revoke the disposable session's refresh token");
+  const { error: refresh } = await auth.refreshSession({ refresh_token: data.refresh_token });
+  assert(refresh?.code === "refresh_token_not_found" || refresh?.code === "refresh_token_already_used",
+    "Real local Auth did not reject the revoked refresh token");
+  const value = "base64-" + Buffer.from(JSON.stringify({
+    ...data, access_token: expiredToken, expires_at: expired,
+  })).toString("base64url");
+  return {
+    cookies: [{ ...cookie, value, expires: Math.floor(Date.now() / 1000) + 600 }],
+    privateValues: [expiredToken, value, data.refresh_token],
+  };
+}
+
 async function assertDenied(page, role, id, markers) {
   const response = await page.goto(app + path(id));
   await page.waitForLoadState("load");
@@ -332,6 +385,7 @@ async function assertDenied(page, role, id, markers) {
   if (role !== "uninvited") {
     assertRedacted((await http(app + path(id))).text, markers, "Signed-out redirect body");
   }
+  return response;
 }
 
 const geolocationProbe = () => {
@@ -667,13 +721,23 @@ try {
       await page.waitForURL((url) => url.pathname === "/");
       await assertDenied(page, "signed-out", standard, privateDetails);
     });
-    sessions.expired = await signIn("organizer", app);
-    sessions.expired.cookies = sessions.expired.cookies.map((cookie) => ({
-      ...cookie, expires: Math.floor(Date.now() / 1000) - 60,
-    }));
-    await openPage(profiles[0], "expired", async (page, context) => {
-      assert.equal((await context.cookies()).length, 0, "Expired session cookies were retained");
-      await assertDenied(page, "signed-out", standard, privateDetails);
+    sessions.expired = await expiredFixture();
+    await openPage(profiles[0], "expired", async (page) => {
+      const requestUrl = app + path(standard);
+      const markers = [...privateDetails, ...sessions.expired.privateValues];
+      const response = await assertDenied(page, "signed-out", standard, markers);
+      const original = response.request().redirectedFrom();
+      assert(original?.url() === requestUrl, "The real talk request must be the source of the sign-in redirect");
+      const headers = await original.allHeaders();
+      const [fixture] = sessions.expired.cookies;
+      assert(headers.cookie?.split("; ").includes(`${fixture.name}=${fixture.value}`),
+        "The expired, unrefreshable session cookie did not reach the talk request");
+      const redirect = await original.response();
+      assert(redirect && redirect.status() >= 300 && redirect.status() < 400, "Expected the real protected talk to redirect");
+      assertRedacted(JSON.stringify(await redirect.allHeaders()), markers, "Expired session redirect headers");
+      const rawRedirect = await http(requestUrl, { session: { header: `${fixture.name}=${fixture.value}` } });
+      assert.equal(new URL(rawRedirect.location, app).pathname, "/login");
+      assertRedacted(rawRedirect.text + JSON.stringify([...rawRedirect.headers]), markers, "Expired session raw redirect");
     });
   });
 
