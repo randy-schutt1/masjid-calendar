@@ -1,0 +1,4 @@
+Scanning dir /tmp/masjid-directions-base.tJ2qaxBG
+Starting filesystem walk for root: /
+Scanned /tmp/masjid-directions-base.tJ2qaxBG/package-lock.json file and found 683 packages
+End status: 53 dirs visited, 204 inodes visited, 1 Extract calls, 91.093791ms elapsed, 91.094ms wall time
