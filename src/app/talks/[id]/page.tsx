@@ -28,6 +28,11 @@ async function Talk({ params }: { params: Promise<{ id: string }> }) {
   const e = await getEvent(id);
   if (!e || e.status === "draft") notFound();
   const day = dateInZone(new Date(e.starts_at));
+  const street = e.masjid?.address?.trim();
+  const city = e.masjid?.city?.trim();
+  const directionsUrl = street
+    ? `https://maps.apple.com/directions?destination=${encodeURIComponent(city ? `${street}, ${city}` : street)}`
+    : null;
   return (
     <article className="mx-auto max-w-2xl rounded-2xl border bg-card p-6 sm:p-8">
       <span className="mb-4 block h-1.5 w-16 rounded-full" style={{ background: e.masjid?.color }} />
@@ -56,7 +61,18 @@ async function Talk({ params }: { params: Promise<{ id: string }> }) {
         <div>
           <dt className="text-muted-foreground">Where</dt>
           <dd className="font-medium">{e.masjid ? <Link href={`/masjids/${e.masjid.id}`} className="hover:underline">{e.masjid.name}</Link> : "—"}</dd>
-          <dd>{[e.masjid?.address, e.masjid?.city].filter(Boolean).join(", ")}</dd>
+          <dd className="wrap-anywhere">{[e.masjid?.address, e.masjid?.city].filter(Boolean).join(", ")}</dd>
+          {directionsUrl && (
+            <dd>
+              <a
+                href={directionsUrl}
+                rel="noreferrer"
+                className="inline-flex min-h-11 min-w-11 scroll-mb-4 touch-manipulation items-center text-primary underline underline-offset-3 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                Directions
+              </a>
+            </dd>
+          )}
         </div>
         <div>
           <dt className="text-muted-foreground">Speaker</dt>
