@@ -1,0 +1,1 @@
+- 2026-12-11T15:05:10Z | 06c360a02c0d9b9e4ec76e45c5a20cb5b0039eb6d3daae75565c6847f9d84947 -> 9b6cc6e475fd9adb7bd2a08a61ce9def7481fde763290c39927b5559bab7c191 | Owner decision 3: WebKit checks link URL and activation; native Maps handoff stays MAN-1

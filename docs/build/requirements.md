@@ -17,6 +17,10 @@ At Checkpoint 1, the owner replied “Approve with trims”.
 1. Drop the Android physical-device check (MAN-2). The owner has no Android phone available for that check.
 2. Use one Apple Maps directions destination on every platform (`https://maps.apple.com/directions?destination=…`). Use the same link regardless of the browser or device. Skip device detection and Google Maps. The link opens Apple Maps when it handles the link and Apple Maps in the browser when the app cannot open it.
 
+At Checkpoint 2 (QA round 2), the owner chose “A: amend tests”.
+
+3. On a Mac, macOS hands an ordinary click or Enter on a `maps.apple.com` link to the Maps app, so desktop WebKit on the test Mac sends no browser request; a plain HTML link behaves the same. Browser tests therefore check, in WebKit, the link's exact URL (one `destination` value as in R2.4) and that an ordinary click and Enter activate the link; in Chromium they also check the navigation to that URL. The handoff to the Maps app, and Apple Maps in the browser when no app handles the link, stay device checks on the owner's iPhone (MAN-1). No Docker image or other download.
+
 ## R1 — Find directions under Where
 
 **Checklist item 1** · **Must**

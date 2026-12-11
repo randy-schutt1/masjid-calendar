@@ -1,6 +1,8 @@
 # Acceptance
 
-Use the shared fixtures in [README.md](README.md). R2 failure-path coverage includes Apple Maps in the browser when the native handler is absent (AC-R2-1 and MAN-1) and loss of connectivity ([ED-1](edge-cases.md#ed-1--recover-from-an-interrupted-or-repeated-handoff)).
+Use the shared fixtures in [README.md](README.md). R2 failure-path coverage includes Apple Maps in the browser when the native handler is absent (AC-R2-1 in Chromium and MAN-1 on the iPhone) and loss of connectivity ([ED-1](edge-cases.md#ed-1--recover-from-an-interrupted-or-repeated-handoff)).
+
+Owner decision 3 (Checkpoint 2): on the test Mac, macOS hands an ordinary click or Enter on a `maps.apple.com` link in desktop WebKit to the Maps app, so WebKit sends no browser request. Browser tests therefore assert, in WebKit, the link's exact URL and that an ordinary click and Enter activate the link; in Chromium they also assert the navigation to that URL. The handoff to the Maps app, and Apple Maps in the browser when no app handles the link, are checked on the owner's iPhone in MAN-1.
 
 ## AC-R1-1 — Show Directions under Where
 
@@ -22,17 +24,24 @@ R1.2 · integration · P0 · Anyone with the repo.
 
 R2.2, R2.3, R2.4 · e2e · P0 · Anyone with the repo and internet.
 
-- **Preconditions.** Standard talk in an authorized session, desktop Chromium and WebKit, with native Apple Maps handling unavailable. Use a fresh browser context for Apple Maps.
-- **Steps.** In each browser open the talk, click Directions once, capture the initial navigation URL, and inspect the resulting Apple Maps view. If consent is shown, complete it in the test session and inspect the destination.
-- **Expected.** The initial navigation is to `https://maps.apple.com/directions` with a single query parameter named `destination` that decodes to `350 5th Ave, New York`. Apple Maps on the web shows its directions view with that destination. Its display may normalize the address or show the landmark name if it resolves to that street address. Route planning is available without entering the destination again.
+- **Preconditions.** Standard talk in an authorized session, desktop Chromium and desktop WebKit on the test Mac. Use a fresh browser context for Apple Maps in Chromium. No Docker image or other download.
+- **Steps.**
+  - In both browsers open the talk and read the Directions link's URL.
+  - In Chromium click Directions once, capture the initial navigation URL, and inspect the resulting Apple Maps view. If consent is shown, complete it in the test session and inspect the destination.
+  - In WebKit click Directions once with an ordinary click (no modifier keys). Reload the talk, move focus to Directions with the keyboard, and press Enter once.
+- **Expected.**
+  - **Both browsers.** The link's URL before the query is exactly `https://maps.apple.com/directions`. It has exactly one query parameter, named `destination`, and no fragment. The value decodes to `350 5th Ave, New York` (R2.4: trimmed street, a comma and a space, trimmed city).
+  - **Chromium.** The initial navigation is to that exact URL. Apple Maps on the web shows its directions view with that destination. Its display may normalize the address or show the landmark name if it resolves to that street address. Route planning is available without entering the destination again.
+  - **WebKit.** The ordinary click and the Enter key each activate the Directions link exactly once: the browser's own link activation proceeds and is not cancelled by the page, the talk page starts zero navigations or requests to any URL other than the link's URL, and zero page errors are raised. Whether a request to Apple Maps leaves WebKit is not asserted, because macOS hands the link to the Maps app (owner decision 3).
+  - The handoff to the Maps app, and Apple Maps in the browser when no app handles the link, are asserted in [MAN-1](manual-device.md#man-1--iphone-apple-maps-and-safari-fallback), not here.
 
 ## AC-R2-2 — Use the same Apple Maps directions link across profiles
 
 R2.2, R2.4 · integration · P0 · Anyone with the repo.
 
 - **Preconditions.** Authorized local sessions and each address pair below. Use desktop Chromium and WebKit, iPhone Safari (WebKit), and Android Chrome (Chromium) browser profiles, including the mobile profiles’ browser identity and viewport. Intercept each outgoing handoff before sending the fixture address over the internet.
-- **Steps.** For each saved address pair, open the same fixture talk in every profile. Record the Directions link URL and the initial navigation URL on activation. Compare them across profiles and parse the captured URL to check the path and query.
-- **Expected.** For each fixture, every profile exposes and opens the identical URL. The portion of the URL before the query is exactly `https://maps.apple.com/directions`. There is one query parameter named `destination` and no fragment. The decoded value exactly matches the table, including the comma and space between street and city when a city is present.
+- **Steps.** For each saved address pair, open the same fixture talk in every profile and record the Directions link URL. In the Chromium-based profiles, activate Directions and record the initial navigation URL. In the WebKit-based profiles, activate Directions once and confirm the activation as in AC-R2-1, without requiring an outgoing request (owner decision 3). Compare the URLs across profiles and parse each to check the path and query.
+- **Expected.** For each fixture, every profile exposes the identical link URL, and every Chromium-based profile's initial navigation is to that same URL. The portion of the URL before the query is exactly `https://maps.apple.com/directions`. There is one query parameter named `destination` and no fragment. The decoded value exactly matches the table, including the comma and space between street and city when a city is present. In every WebKit-based profile the activation is not cancelled by the page and starts zero navigations or requests to any other URL.
 
 | Saved street | Saved city | Expected destination |
 | --- | --- | --- |

@@ -2,7 +2,7 @@
 
 ## Scope and execution
 
-This plan covers Directions on the private talk page for invited organizers and active speakers linked to their sign-in. The same Apple Maps link is covered in iPhone Safari, Android Chrome, and desktop browser profiles. The desktop check follows the link to Apple Maps on the web. Native Apple Maps and Safari fallback on iOS 18.4 or later use the iPhone in [manual-device.md](manual-device.md).
+This plan covers Directions on the private talk page for invited organizers and active speakers linked to their sign-in. The same Apple Maps link is covered in iPhone Safari, Android Chrome, and desktop browser profiles. In desktop Chromium the check follows the link to Apple Maps on the web. In WebKit, where macOS hands a `maps.apple.com` link to the Maps app and the browser sends no request (owner decision 3), the checks assert the link's exact URL and that an ordinary click and Enter activate it. Native Apple Maps and Safari fallback on iOS 18.4 or later use the iPhone in [manual-device.md](manual-device.md).
 
 Build and run the app with a local test database and isolated browser sessions. Use the fixture definitions below, fresh browser state for each independent case, and the app's existing local test sign-in process. Intercept Apple Maps requests for exact transport assertions and arbitrary test addresses. Use the public address fixture when following the handoff to Apple Maps. Build QA runs the automated checks and the desktop accessibility review. Release-time checks are run by the release-engineer and are **NOT RUN** during build QA. Record **PASS**, **FAIL**, or **NOT RUN** with evidence for each applicable plan ID.
 
@@ -36,6 +36,8 @@ Every automated test's name starts with its plan ID, for example `AC-R1-1 Shows 
 | Non-functional — Performance | AC-R3-2, PERF-1 |
 | Non-functional — Offline and retention | ED-1, REL-2 |
 | Standing project checks | REL-1 through REL-5 |
+
+R2.1 (native Maps app handoff) and the iPhone side of R2.3 (Apple Maps in the browser when no app handles the link) are proved only by MAN-1. AC-R2-1 covers R2.3 in desktop Chromium.
 
 ## Counts
 
