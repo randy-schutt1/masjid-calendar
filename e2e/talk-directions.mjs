@@ -279,35 +279,65 @@ async function activate(page, action, expected = destination) {
   return request;
 }
 
-// macOS WebKit hands this universal link to its native handler on a plain
-// click. Use a standard new-tab gesture where the test specifies no gesture.
-// The isolated context accepts the fixture certificate without changing system trust.
-const webkitProxy = (profile) => profile.engine === "webkit" && process.platform === "darwin"
-  ? { ignoreHTTPSErrors: true, proxy: { server: `http://127.0.0.1:${relayPort}`, bypass: "localhost,127.0.0.1" } }
-  : {};
+// Owner decision 3: on macOS, WebKit hands an ordinary click or Enter on a
+// maps.apple.com link to the Maps app and sends no browser request. In WebKit
+// the tests therefore assert the link's URL and that the activation is the
+// browser's own: one trusted click that the page does not cancel, nothing sent
+// anywhere but the link's URL, and no page errors. Chromium asserts navigation.
+const isWebKit = (profile) => profile.engine === "webkit";
 
-async function verifyProviderFixture(page) {
-  const response = await page.goto(mapOrigin + "/");
-  assert.equal(await response.text(), providerMarker, "Stop before sending fixture addresses: the HTTPS fixture is unreachable");
+async function watchActivation(page, context) {
+  const state = { clicks: [], requests: [], navigations: [], errors: [] };
+  await page.exposeFunction("__recordClick", (click) => { state.clicks.push(click); });
+  await page.addInitScript(() => {
+    // Bubble phase on window: runs after every page handler, so defaultPrevented is final.
+    window.addEventListener("click", (event) => {
+      const anchor = event.target instanceof Element ? event.target.closest("a") : null;
+      window.__recordClick({
+        trusted: event.isTrusted,
+        cancelled: event.defaultPrevented,
+        href: anchor ? anchor.href : null,
+        name: anchor ? anchor.textContent.trim() : null,
+      });
+    }, false);
+  });
+  const appHost = new URL(app).host;
+  context.on("request", (request) => {
+    const url = new URL(request.url());
+    if (request.isNavigationRequest() || url.host !== appHost) state.requests.push(request.url());
+  });
+  page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) state.navigations.push(frame.url()); });
+  page.on("pageerror", (error) => state.errors.push(error.message));
+  return state;
 }
 
-async function activateInBrowser(page, link, profile, expected = destination) {
-  if (!webkitProxy(profile).proxy) {
-    const request = await activate(page, () => link.click(), expected);
-    await page.getByText(providerMarker).waitFor();
-    return request.url();
-  }
-  const [[request]] = await Promise.all([
-    once(providerRequests, "navigation", { signal: AbortSignal.timeout(4500) }),
-    link.click({ modifiers: ["Meta"], noWaitAfter: true }),
-  ]);
-  assert.equal(request.method, "GET");
-  assert.equal(request.headers.host, "maps.apple.com");
-  assert.equal(request.headers.referer, undefined);
-  assert.equal(request.headers["content-length"], undefined);
-  const href = mapOrigin + request.url;
+async function activateWebKit(page, state, action, link, expected = destination) {
+  const href = await link.evaluate((element) => element.href);
   assertDestination(href, expected);
+  const talkUrl = page.url();
+  state.clicks.length = 0;
+  state.requests.length = 0;
+  state.navigations.length = 0;
+  state.errors.length = 0;
+  await action();
+  await page.waitForTimeout(600);
+  assert.equal(state.clicks.length, 1, "The activation must be exactly one click on the link");
+  const [click] = state.clicks;
+  assert.equal(click.trusted, true, "The click must be the browser's own, not a script's");
+  assert.equal(click.cancelled, false, "The page cancelled the link activation");
+  assert.equal(click.href, href);
+  assert.equal(click.name, "Directions");
+  assert.deepEqual(state.requests.filter((url) => url !== href), [], "Request to a URL other than the link's");
+  assert.deepEqual(state.navigations.filter((url) => url !== href && url !== talkUrl), [], "Navigation to a URL other than the link's");
+  assert.deepEqual(state.errors, []);
   return href;
+}
+
+async function activateInBrowser(page, state, link, profile, expected = destination) {
+  if (isWebKit(profile)) return activateWebKit(page, state, () => link.click({ noWaitAfter: true }), link, expected);
+  const request = await activate(page, () => link.click(), expected);
+  await page.getByText(providerMarker).waitFor();
+  return request.url();
 }
 
 async function absent(page) {
@@ -484,9 +514,19 @@ try {
     const failures = [];
     for (const profile of profiles.slice(0, 2)) {
       try {
-        await openPage(profile, "organizer", async (page) => {
+        await openPage(profile, "organizer", async (page, context) => {
+          if (isWebKit(profile)) await observeProvider(context);
+          const webkitState = isWebKit(profile) ? await watchActivation(page, context) : null;
           await openTalk(page, standard);
           const link = await linkOn(page);
+          assertDestination(await link.getAttribute("href"), destination);
+          if (webkitState) {
+            await activateWebKit(page, webkitState, () => link.click({ noWaitAfter: true }), link);
+            await openTalk(page, standard);
+            await keyboardReach(page, await linkOn(page), "Alt+Tab");
+            await activateWebKit(page, webkitState, () => page.keyboard.press("Enter"), await linkOn(page));
+            return;
+          }
           await activate(page, () => link.click({ noWaitAfter: true }));
           await page.waitForURL((url) => url.origin === mapOrigin, { timeout: 15000 });
           const consent = page.getByRole("button", { name: /accept|agree|continue/i });
@@ -511,9 +551,8 @@ try {
       let shared;
       for (const profile of profiles) {
         await openPage(profile, "organizer", async (page, context) => {
-          const proxy = webkitProxy(profile).proxy;
-          if (proxy) await verifyProviderFixture(page);
-          else await observeProvider(context);
+          await observeProvider(context);
+          const state = isWebKit(profile) ? await watchActivation(page, context) : null;
           await openTalk(page, id);
           const link = await linkOn(page);
           const href = await link.getAttribute("href");
@@ -521,12 +560,12 @@ try {
           shared ??= href;
           assert.equal(href, shared, profile.name);
           try {
-            const observed = await activateInBrowser(page, link, profile, fixture.expected);
+            const observed = await activateInBrowser(page, state, link, profile, fixture.expected);
             assert.equal(observed, shared, profile.name);
           } catch (error) {
             activationErrors.push(`${profile.name}: ${error.message.split("\n")[0]}`);
           }
-        }, webkitProxy(profile));
+        });
       }
     }
     assert.equal(activationErrors.length, 0, activationErrors.join(" | "));
@@ -746,23 +785,22 @@ try {
     const activationErrors = [];
     for (const profile of [profiles[0], ...profiles.slice(2)]) {
       await openPage(profile, "organizer", async (page, context) => {
-        const proxy = webkitProxy(profile).proxy;
-        if (proxy) await verifyProviderFixture(page);
-        const attempts = proxy ? null : await observeProvider(context);
+        const attempts = await observeProvider(context);
+        const state = isWebKit(profile) ? await watchActivation(page, context) : null;
         await openTalk(page, id);
         assert.equal(await storedLocation(page).innerText(), `${literalStreet}, ${city}`);
         assert.equal(await storedLocation(page).locator("*").count(), 0);
         const link = await linkOn(page);
         try {
-          await activateInBrowser(page, link, profile, `${literalStreet}, ${city}`);
-          if (attempts) {
+          await activateInBrowser(page, state, link, profile, `${literalStreet}, ${city}`);
+          if (!state) {
             assert.equal(attempts.length, 1);
             assert.equal(attempts[0].postData(), null);
           }
         } catch (error) {
           activationErrors.push(`${profile.name}: ${error.message.split("\n")[0]}`);
         }
-      }, webkitProxy(profile));
+      });
     }
     assert.equal(activationErrors.length, 0, activationErrors.join(" | "));
   });
@@ -834,8 +872,9 @@ try {
     for (const profile of profiles.slice(0, 2)) {
       await openPage(profile, "organizer", async (page, context) => {
         const attempts = await observeProvider(context);
+        const state = isWebKit(profile) ? await watchActivation(page, context) : null;
         await openTalk(page, standard);
-        const link = await linkOn(page);
+        let link = await linkOn(page);
         const tree = await where(page).ariaSnapshot();
         assert.match(tree, /Where[\s\S]+QA East Masjid[\s\S]+350 5th Ave, New York[\s\S]+link "Directions"/);
         const next = page.getByRole("link", { name: speaker, exact: true });
@@ -857,18 +896,23 @@ try {
           await page.keyboard.press(`Shift+${key}`);
           assert(await link.evaluate((element) => element === document.activeElement));
           try {
-            await activate(page, () => page.keyboard.press("Enter"));
-            await page.getByText(providerMarker).waitFor();
+            if (state) await activateWebKit(page, state, () => page.keyboard.press("Enter"), link);
+            else {
+              await activate(page, () => page.keyboard.press("Enter"));
+              await page.getByText(providerMarker).waitFor();
+            }
           } catch (error) {
             activationErrors.push(`${profile.name}, ${nearEdge ? "viewport edge" : "normal"} Enter: ${error.message.split("\n")[0]}`);
           }
           await openTalk(page, standard);
+          link = await linkOn(page);
         }
         assert(attempts.length <= 2, "A keyboard activation generated multiple handoffs");
       });
     }
-    await openPage(profiles[3], "organizer", async (page, context) => {
+    for (const profile of [profiles[2], profiles[3]]) await openPage(profile, "organizer", async (page, context) => {
       const attempts = await observeProvider(context);
+      const state = isWebKit(profile) ? await watchActivation(page, context) : null;
       await openTalk(page, standard);
       assert.equal(await page.evaluate(() => innerWidth), 320);
       const link = await linkOn(page);
@@ -876,10 +920,13 @@ try {
       assert(width >= 44 && height >= 44, "Directions target is smaller than the approved 44 px mockup");
       assert.match(await link.evaluate((element) => getComputedStyle(element).textDecorationLine), /underline/);
       try {
-        await activate(page, () => link.tap());
-        assert.equal(attempts.length, 1);
+        if (state) await activateWebKit(page, state, () => link.tap(), link);
+        else {
+          await activate(page, () => link.tap());
+          assert.equal(attempts.length, 1);
+        }
       } catch (error) {
-        activationErrors.push(`320 px touch: ${error.message.split("\n")[0]}`);
+        activationErrors.push(`${profile.name} 320 px touch: ${error.message.split("\n")[0]}`);
       }
     }, { viewport: { width: 320, height: 640 } });
     const addressless = await withAddress(null, city);
