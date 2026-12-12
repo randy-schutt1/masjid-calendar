@@ -1,0 +1,4 @@
+Scanning dir /Users/randyschutt/.codex/worktrees/masjid-calendar-directions
+Starting filesystem walk for root: /
+Scanned /Users/randyschutt/.codex/worktrees/masjid-calendar-directions/package-lock.json file and found 683 packages
+End status: 68 dirs visited, 265 inodes visited, 1 Extract calls, 103.740458ms elapsed, 103.741ms wall time
