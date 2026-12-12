@@ -301,10 +301,9 @@ async function watchActivation(page, context) {
       });
     }, false);
   });
-  const appHost = new URL(app).host;
+  // Every request the page or context starts, same-origin and non-navigation included.
   context.on("request", (request) => {
-    const url = new URL(request.url());
-    if (request.isNavigationRequest() || url.host !== appHost) state.requests.push(request.url());
+    state.requests.push(request.url());
   });
   page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) state.navigations.push(frame.url()); });
   page.on("pageerror", (error) => state.errors.push(error.message));
@@ -315,6 +314,10 @@ async function activateWebKit(page, state, action, link, expected = destination)
   const href = await link.evaluate((element) => element.href);
   assertDestination(href, expected);
   const talkUrl = page.url();
+  // The page's own navigation links prefetch after hydration. Let that settle so
+  // every request recorded below was started after the activation, then keep all of them.
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(1500);
   state.clicks.length = 0;
   state.requests.length = 0;
   state.navigations.length = 0;
@@ -327,9 +330,42 @@ async function activateWebKit(page, state, action, link, expected = destination)
   assert.equal(click.cancelled, false, "The page cancelled the link activation");
   assert.equal(click.href, href);
   assert.equal(click.name, "Directions");
-  assert.deepEqual(state.requests.filter((url) => url !== href), [], "Request to a URL other than the link's");
+  const extra = state.requests.filter((url) => url !== href);
+  assert.deepEqual(extra, [], `Request to a URL other than the link's: ${extra.join(", ")}`);
   assert.deepEqual(state.navigations.filter((url) => url !== href && url !== talkUrl), [], "Navigation to a URL other than the link's");
   assert.deepEqual(state.errors, []);
+  return href;
+}
+
+// SEC-2 only: macOS WebKit hands this universal link to its native handler on a
+// plain click. A standard new-tab gesture sends it through the loopback relay,
+// where the effective request (method, host, headers, body, URL) is observed.
+// The isolated context accepts the fixture certificate without changing system trust.
+const webkitProxy = (profile) => profile.engine === "webkit" && process.platform === "darwin"
+  ? { ignoreHTTPSErrors: true, proxy: { server: `http://127.0.0.1:${relayPort}`, bypass: "localhost,127.0.0.1" } }
+  : {};
+
+async function verifyProviderFixture(page) {
+  const response = await page.goto(mapOrigin + "/");
+  assert.equal(await response.text(), providerMarker, "Stop before sending fixture addresses: the HTTPS fixture is unreachable");
+}
+
+async function activateViaRelay(page, link, profile, expected = destination) {
+  if (!webkitProxy(profile).proxy) {
+    const request = await activate(page, () => link.click(), expected);
+    await page.getByText(providerMarker).waitFor();
+    return request.url();
+  }
+  const [[request]] = await Promise.all([
+    once(providerRequests, "navigation", { signal: AbortSignal.timeout(4500) }),
+    link.click({ modifiers: ["Meta"], noWaitAfter: true }),
+  ]);
+  assert.equal(request.method, "GET");
+  assert.equal(request.headers.host, "maps.apple.com");
+  assert.equal(request.headers.referer, undefined);
+  assert.equal(request.headers["content-length"], undefined);
+  const href = mapOrigin + request.url;
+  assertDestination(href, expected);
   return href;
 }
 
@@ -785,22 +821,23 @@ try {
     const activationErrors = [];
     for (const profile of [profiles[0], ...profiles.slice(2)]) {
       await openPage(profile, "organizer", async (page, context) => {
-        const attempts = await observeProvider(context);
-        const state = isWebKit(profile) ? await watchActivation(page, context) : null;
+        const proxy = webkitProxy(profile).proxy;
+        if (proxy) await verifyProviderFixture(page);
+        const attempts = proxy ? null : await observeProvider(context);
         await openTalk(page, id);
         assert.equal(await storedLocation(page).innerText(), `${literalStreet}, ${city}`);
         assert.equal(await storedLocation(page).locator("*").count(), 0);
         const link = await linkOn(page);
         try {
-          await activateInBrowser(page, state, link, profile, `${literalStreet}, ${city}`);
-          if (!state) {
+          await activateViaRelay(page, link, profile, `${literalStreet}, ${city}`);
+          if (attempts) {
             assert.equal(attempts.length, 1);
             assert.equal(attempts[0].postData(), null);
           }
         } catch (error) {
           activationErrors.push(`${profile.name}: ${error.message.split("\n")[0]}`);
         }
-      });
+      }, webkitProxy(profile));
     }
     assert.equal(activationErrors.length, 0, activationErrors.join(" | "));
   });
