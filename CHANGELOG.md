@@ -2,12 +2,13 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semver.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-11
 
 ### Added
 - "Directions" link under Where on a talk's page. It opens Apple Maps directions to the masjid's street address (and city, if saved). The link is the same on every phone and browser; it opens the Maps app when the device hands it over, and Apple Maps on the web otherwise.
 - It shows only when the masjid has a street address, on confirmed and cancelled talks. A city alone does not show it.
 - Nothing is sent to Apple until the link is tapped, and then only the address. No migration, no new environment variables, no new dependencies.
+- `npm run test:directions` (browser proof of the link, 14 checks).
 
 ## [0.2.1] - 2026-12-10
 

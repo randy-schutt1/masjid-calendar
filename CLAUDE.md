@@ -54,6 +54,7 @@ No service worker, no offline copy. The build name (`VERCEL_DEPLOYMENT_ID`, else
 - `npm test` — unit tests (Hijri, recurrence, DST, iCal)
 - `npm run test:update` — WebKit freshness proof (rebuilds `.next`, serves on 3039)
 - `npm run test:ics` — "Add to calendar" proof (builds the app, serves it on 4713, loads the test plan's talks into the *local* database and removes them again; ~10 minutes). Unit part: `npm test` (`src/lib/talk-ics.test.ts`). Release checks: `node e2e/talk-ics-release.mjs`; after deploy: `node e2e/talk-ics-live.mjs <talk-id>`.
+- `npm run test:directions` — "Directions" proof, 14 checks (builds this checkout on 4931 and a temporary worktree of `origin/main` on 4935, relay on 4937; override with `TALK_DIRECTIONS_PORT`, `_BASE_PORT`, `_RELAY_PORT`, `TALK_DIRECTIONS_BASE_REF`; uses the *local* Supabase from `.env.local`, removes its fixtures and the temp worktree; a few minutes)
 - `npm run test:tour -- [url]` — WebKit tour proof, organizer + speaker, iPhone + desktop, against a running dev server (default http://localhost:3038)
 - `npm run invite -- someone@example.com [admin]` — invite an organizer (needs `SUPABASE_SERVICE_ROLE_KEY`)
 - Local mail (magic links): Mailpit at http://127.0.0.1:55424
