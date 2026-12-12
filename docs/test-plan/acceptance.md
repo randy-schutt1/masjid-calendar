@@ -1,203 +1,68 @@
-# Acceptance tests
+# Acceptance
 
-Test data, people (O, S, S2, U...), talks (T-JUL...), expected instants, P-LOCAL and P-PROD-LOCAL are defined in [README.md](README.md#test-data-local-database-only). "Read the file" follows the README rule: unfold, then unescape.
+Use the shared fixtures in [README.md](README.md). R2 failure-path coverage includes Apple Maps in the browser when the native handler is absent (AC-R2-1 in Chromium and MAN-1 on the iPhone) and loss of connectivity ([ED-1](edge-cases.md#ed-1--recover-from-an-interrupted-or-repeated-handoff)).
 
-Types:
-- **unit**: run by `npm test` on the calendar text produced for a talk that the test supplies as data, with no server and no database.
-- **integration**: HTTP requests to the running app with the cookies of a signed-in test person.
-- **e2e**: the existing browser test runner (Chromium and WebKit engines). Used only where a real page is needed.
+Owner decision 3 (Checkpoint 2): on the test Mac, macOS hands an ordinary click or Enter on a `maps.apple.com` link in desktop WebKit to the Maps app, so WebKit sends no browser request. Browser tests therefore assert, in WebKit, the link's exact URL and that an ordinary click and Enter activate the link; in Chromium they also assert the navigation to that URL. The handoff to the Maps app, and Apple Maps in the browser when no app handles the link, are checked on the owner's iPhone in MAN-1.
 
-The "not-found reply" is a response with HTTP 404 whose body, as the browser shows it, is the plain text `Talk not found.` (owner decision 6) and nothing else.
+## AC-R1-1 — Show Directions under Where
 
----
+R1.1 · e2e · P0 · Anyone with the repo.
 
-## R1. "Add to calendar" on a talk page
+- **Preconditions.** Confirmed and cancelled talk fixtures, organizer and active linked speaker sessions.
+- **Steps.** As each role, open both talk pages.
+- **Expected.** Each page has exactly one link named “Directions.” In the Where section the reading and visual order is masjid name, saved address, then Directions. The standard fixture shows `QA East Masjid`, `350 5th Ave` and `New York` there.
 
-### AC-R1-1 Who sees the control, and where
-- **Covers:** R1.1, R1.4, decision 2, R1 accessibility (4.1.2, 2.5.3) · **Type:** e2e · **Priority:** P0 · **Runner:** anyone with the repo
-- **Preconditions:** P-LOCAL. Chromium, 1280×800.
-- **Steps:**
-  1. As O, open T-JUL (upcoming) and T-PAST (past).
-  2. As S (the talk's speaker), open T-JUL and T-PAST.
-  3. As S2 (another active speaker), open T-JUL.
-  4. As O and as S, open T-CANCEL.
-  5. As U, open T-JUL.
-- **Expected:**
-  - Steps 1 to 3: each page has exactly 1 element whose visible text is exactly `Add to calendar`. Its accessible name is exactly `Add to calendar`, and its role is `button` or `link`.
-  - The control is directly under the talk title. Its top edge is below the title's bottom edge, and no other visible element sits between them vertically.
-  - Steps 4 and 5: 0 elements whose visible text or accessible name is `Add to calendar`.
+## AC-R1-2 — Omit Directions without a street address
 
-### AC-R1-2 Click, keyboard and tap each deliver 1 file, and the page stays
-- **Covers:** R1.2, R2.7, R1 accessibility (2.1.1, 2.1.2, 2.5.2) · **Type:** e2e · **Priority:** P0 · **Runner:** anyone with the repo
-- **Preconditions:** P-LOCAL. Signed in as O on T-JUL's page.
-- **Steps:**
-  1. Chromium desktop, then WebKit desktop: (a) click the control; (b) reload, reach the control by keyboard alone, press Enter, then move focus forward once and back once. Chromium uses Tab and Shift+Tab. WebKit uses Option+Tab and Option+Shift+Tab, because Safari's default Tab key reaches only form fields unless the user turns on "Press Tab to highlight each item"; (c) press the mouse down on the control, move 100 px off it, and release.
-  2. WebKit with the iPhone profile that `npm run test:update` uses: tap the control.
-  3. In every activation, record the URL the browser requests for the file. Repeat 1(a) signed in as S and record that URL.
-- **Expected:**
-  - Every activation in 1(a), 1(b) and 2 gives exactly 1 download whose suggested name ends in `.ics`. The tab's address is unchanged, and the context still has exactly 1 open page.
-  - In 1(b), focus leaves the control on the forward key and returns on the back key, so focus is not trapped.
-  - In 1(c), there are 0 downloads.
-  - Step 3: the file address contains `7a1c0000-0000-4000-8000-000000000001`. O's and S's addresses are the same string. Neither contains either person's email, feed token or user id, or any cookie value, raw or URL-encoded.
+R1.2 · integration · P0 · Anyone with the repo.
 
-### AC-R1-3 File content: every field, blank parts and "To be announced"
-- **Covers:** R1.5, decision 9 (spaces count as blank) · **Type:** unit · **Priority:** P0 · **Runner:** anyone with the repo
-- **Steps:** Produce and read the file for T-JUL, T-TBA, T-MIN and T-SERIES. Count notes lines as non-empty lines.
-- **Expected:**
-  - Each file has exactly 1 `BEGIN:VEVENT` and exactly 1 `END:VEVENT`.
-  - **T-JUL:**
-    - Title: `Patience in Hardship — Yusuf Ahmed` (space, U+2014, space).
-    - Location: `Masjid Al-Noor, 123 Main St, Springfield`.
-    - Notes: exactly 4 lines in any order: `Sabr`, `Part of Ramadan Nights`, `Bring a notebook`, and 1 line starting with `http://` or `https://` that contains T-JUL's id.
-  - **T-TBA:** title exactly `Open Q&A`, with no `—` and no `To be announced`.
-  - **T-MIN:**
-    - Location: exactly `Masjid Minimal`.
-    - Notes: exactly 1 line, the address line.
-    - The notes contain none of `Part of`, `undefined`, `null`, `None`.
-  - **T-SERIES:**
-    - Location: exactly `Masjid Al-Falah, Riverton` (its address is three spaces).
-    - Notes: exactly 2 lines, `Part of Ramadan Nights` and the address line.
+- **Preconditions.** Authorized session, confirmed variants with no assigned masjid, missing street with city `New York`, empty street with city `New York`, and street consisting of a space, tab, newline and nonbreaking space with city `New York`.
+- **Steps.** Load each talk and inspect the page and its available links.
+- **Expected.** Each page contains zero Directions links and zero focusable map handoff targets.
 
-### AC-R1-4 The delivered file over HTTP: content, feed parity, type, no-store, not a subscription
-- **Covers:** R1.5, R1.6, R2.8, R3.4, summary ("nobody new can see anything") · **Type:** integration · **Priority:** P0 · **Runner:** anyone with the repo
-- **Preconditions:** P-PROD-LOCAL. Signed in as O. O's feed token from `/subscribe`. The emails, feed tokens and user ids of O and S.
-- **Steps:**
-  1. Request the file address of T-JUL, T-TBA, T-MIN and T-SPECIAL.
-  2. Request O's subscribed feed and find the same 4 talks.
-  3. Request the address line from T-JUL's notes with O's cookies.
-  4. Request T-JUL's file as S.
-- **Expected:**
-  - Step 1:
-    - Each response is HTTP 200.
-    - `Content-Type` media type is `text/calendar`, and charset is `utf-8` if one is given.
-    - `Cache-Control` contains `no-store`.
-    - The address scheme is `http`/`https`, not `webcal`.
-    - T-JUL's body meets every T-JUL value in AC-R1-3, and its start and end are those in AC-R3-1.
-  - Steps 1 and 2: for each of the 4 talks, the title, location and notes are identical character for character to the feed's (12 equal pairs).
-  - Step 3: HTTP 200, and the page shows `Patience in Hardship`.
-  - Steps 1 and 4: no file contains any of the listed emails, tokens or user ids, or any speaker availability. O's and S's T-JUL files are identical apart from the DTSTAMP and UID lines.
+## AC-R2-1 — Open Apple Maps directions in a desktop browser
 
-### AC-R1-5 File times equal the page's times, whatever the viewer's time zone
-- **Covers:** R1.5, R3.1, R3.2 · **Type:** e2e · **Priority:** P0 · **Runner:** anyone with the repo
-- **Preconditions:** P-LOCAL. Signed in as O. Three browser contexts with time zones America/New_York, America/Los_Angeles and Asia/Dubai.
-- **Steps:** In each context, for T-JUL, T-JAN and T-PAST: read the times the page shows, download the file, and resolve its start and end to UTC.
-- **Expected:**
-  - In all 3 contexts the page shows:
-    - T-JUL: 19:00 – 20:30 on 2027-07-15.
-    - T-JAN: 19:00 – 20:30 on 2027-01-14.
-    - T-PAST: 18:30 – 19:30 on 2026-11-05.
-  - In all 3 contexts the file instants are the README's:
-    - T-JUL: 2027-07-15 23:00 to 2027-07-16 00:30 UTC.
-    - T-JAN: 2027-01-15 00:00 to 01:30 UTC.
-    - T-PAST: 2026-11-05 23:30 to 2026-11-06 00:30 UTC.
+R2.2, R2.3, R2.4 · e2e · P0 · Anyone with the repo and internet.
 
----
+- **Preconditions.** Standard talk in an authorized session, desktop Chromium and desktop WebKit on the test Mac. Use a fresh browser context for Apple Maps in Chromium. No Docker image or other download.
+- **Steps.**
+  - In both browsers open the talk and read the Directions link's URL.
+  - In Chromium click Directions once, capture the initial navigation URL, and inspect the resulting Apple Maps view. If consent is shown, complete it in the test session and inspect the destination.
+  - In WebKit click Directions once with an ordinary click (no modifier keys). Reload the talk, move focus to Directions with the keyboard, and press Enter once.
+- **Expected.**
+  - **Both browsers.** The link's URL before the query is exactly `https://maps.apple.com/directions`. It has exactly one query parameter, named `destination`, and no fragment. The value decodes to `350 5th Ave, New York` (R2.4: trimmed street, a comma and a space, trimmed city).
+  - **Chromium.** The initial navigation is to that exact URL. Apple Maps on the web shows its directions view with that destination. Its display may normalize the address or show the landmark name if it resolves to that street address. Route planning is available without entering the destination again.
+  - **WebKit.** The ordinary click and the Enter key each activate the Directions link exactly once: the browser's own link activation proceeds and is not cancelled by the page, the talk page starts zero navigations or requests to any URL other than the link's URL, and zero page errors are raised. Whether a request to Apple Maps leaves WebKit is not asserted, because macOS hands the link to the Maps app (owner decision 3).
+  - The handoff to the Maps app, and Apple Maps in the browser when no app handles the link, are asserted in [MAN-1](manual-device.md#man-1--iphone-apple-maps-and-safari-fallback), not here.
 
-## R2. Sign-in and the talk page's visibility rules
+## AC-R2-2 — Use the same Apple Maps directions link across profiles
 
-### AC-R2-1 Signed out: sign-in page, no return to the file, sign-out closes it again
-- **Covers:** R2.1, decision 5, A01 (no open redirect), A07 (ASVS 5.0 7.4.1) · **Type:** e2e · **Priority:** P0 · **Runner:** anyone with the repo
-- **Preconditions:** P-LOCAL. A fresh context with no cookies. T-JUL's file address, as recorded in AC-R1-2.
-- **Steps:**
-  1. Open T-JUL's file address.
-  2. Open it again with `?next=https%3A%2F%2Fevil.example%2F&redirect=%2F%2Fevil.example&returnTo=https%3A%2F%2Fevil.example` appended. Then sign in as O through the Mailpit magic link.
-  3. Open T-JUL's talk page and activate the control.
-  4. Copy O's cookies, sign out through the app, and open the file address.
-  5. In a new context, set the copied cookies and request the file address.
-- **Expected:**
-  - Step 1:
-    - There is no download, and the page is the sign-in page.
-    - The sign-in page's address has no query value that contains the file address or any URL.
-    - No response in the chain contains `Patience in Hardship`, `Yusuf Ahmed`, `Masjid Al-Noor` or `BEGIN:VCALENDAR`.
-  - Step 2: after sign-in, the browser is on the app's own origin, not on the file address. There are 0 downloads, and no request went to `evil.example`.
-  - Step 3: 1 `.ics` download.
-  - Step 4: the sign-in page, with no download.
-  - Step 5: no `BEGIN:VCALENDAR`; the result is the sign-in page or the not-found reply.
+R2.2, R2.4 · integration · P0 · Anyone with the repo.
 
-### AC-R2-2 Visibility matrix, feed tokens, and one identical not-found reply
-- **Covers:** R2.1, R2.2, R2.4, R2.5, A01, A10 (consistent errors, ASVS 5.0 16.5.1) · **Type:** integration · **Priority:** P0 · **Runner:** anyone with the repo
-- **Preconditions:** P-PROD-LOCAL. S's feed token.
-- **Steps:**
-  1. For each person in {O, S, S2, U, signed out} and each talk in {T-JUL, T-PAST, T-TBA, T-JAN, T-CANCEL, T-DRAFT}, request the file address (30 requests).
-  2. Signed out, request T-JUL's file address with `?token=<S's token>`, then with the header `x-feed-token: <S's token>`. Repeat both as U.
-- **Expected:**
-  - Step 1:
-    - O, S and S2 get HTTP 200 with 1 event for T-JUL, T-PAST, T-TBA and T-JAN.
-    - O, S and S2 get the not-found reply for T-CANCEL and T-DRAFT.
-    - U gets the not-found reply for all 6.
-    - Signed out gets the sign-in page for all 6.
-  - Step 2: signed out gets the sign-in page, and U gets the not-found reply.
-  - No response other than the 200s contains `BEGIN:VCALENDAR`, any test talk title, speaker name or masjid name.
-  - Every not-found body is byte-identical once per-request values (request ids, nonces, build hashes) are removed.
+- **Preconditions.** Authorized local sessions and each address pair below. Use desktop Chromium and WebKit, iPhone Safari (WebKit), and Android Chrome (Chromium) browser profiles, including the mobile profiles’ browser identity and viewport. Intercept each outgoing handoff before sending the fixture address over the internet.
+- **Steps.** For each saved address pair, open the same fixture talk in every profile and record the Directions link URL. In the Chromium-based profiles, activate Directions and record the initial navigation URL. In the WebKit-based profiles, activate Directions once and confirm the activation as in AC-R2-1, without requiring an outgoing request (owner decision 3). Compare the URLs across profiles and parse each to check the path and query.
+- **Expected.** For each fixture, every profile exposes the identical link URL, and every Chromium-based profile's initial navigation is to that same URL. The portion of the URL before the query is exactly `https://maps.apple.com/directions`. There is one query parameter named `destination` and no fragment. The decoded value exactly matches the table, including the comma and space between street and city when a city is present. In every WebKit-based profile the activation is not cancelled by the page and starts zero navigations or requests to any other URL.
 
-### AC-R2-3 Removed, deactivated or unlinked mid-session: not found on the next request
-- **Covers:** R2.3, decision 6 · **Type:** integration · **Priority:** P0 · **Runner:** anyone with the repo
-- **Preconditions:** P-LOCAL. O-REVOKE, S-DEACT, S-UNLINK and O are signed in, in 4 separate cookie jars. Restore all changes afterwards.
-- **Steps:**
-  1. Request T-JUL's file as each of the 4: expect 200.
-  2. Without signing anyone out, make these changes:
-     - Remove O-REVOKE's organizer access, the way organizers are removed today.
-     - As O, deactivate "Bilal Rahman".
-     - As O, change "Hamza Ali"'s email to `qa-other@masjid.test` (this unlinks the profile, per CLAUDE.md).
-  3. Request T-JUL's file again as each of the 4.
-- **Expected:**
-  - Step 1: 4 × HTTP 200.
-  - Step 3: O-REVOKE, S-DEACT and S-UNLINK each get the not-found reply, with no talk details. O still gets HTTP 200 with title `Patience in Hardship — Yusuf Ahmed`.
+| Saved street | Saved city | Expected destination |
+| --- | --- | --- |
+| `  350 5th Ave  ` | `  New York  ` | `350 5th Ave, New York` |
+| `  350 5th Ave  ` | Missing, empty, or a space, tab, newline and nonbreaking space only, as three cases | `350 5th Ave` with no city or trailing separator |
+| `  12 شارع النور، Unit #4 & Co. + 5%  ` | `  القاهرة  ` | `12 شارع النور، Unit #4 & Co. + 5%, القاهرة` with all literal characters preserved |
 
-### AC-R2-4 Unknown, malformed and hostile ids
-- **Covers:** R2.6, A05, A10 (ASVS 5.0 2.2.1) · **Type:** integration · **Priority:** P0 · **Runner:** anyone with the repo
-- **Preconditions:** P-PROD-LOCAL. Signed in as O.
-- **Steps:** Request the file address with the id replaced by each of:
-  - `7a1c0000-0000-4000-8000-0000000000ff` (valid format, no such talk)
-  - `abc`
-  - `12345`
-  - an empty id
-  - `%20`
-  - `' OR '1'='1`
-  - `7a1c0000-0000-4000-8000-000000000001' --`
-  - `%00`
-  - `..%2F..%2Fetc%2Fpasswd`
-  - `<script>alert(1)</script>`
-  - 2,000 × `a`
+Provider references read on 2026-12-10. [Apple Maps URLs](https://developer.apple.com/documentation/mapkit/unified-map-urls), [Compatible browsers for Maps on the web](https://support.apple.com/en-us/120585).
 
-  Then request it with T-JUL's id in upper case.
-- **Expected:**
-  - Each of the 11 replaced ids gets the not-found reply, with two exceptions:
-    - The 2,000-character one may instead get HTTP 414 from the platform.
-    - The empty id (`/talks//event.ics`) gets a 308 redirect followed by a 404, with no talk details at any step.
-  - None of them gets a 5xx, and none contains `BEGIN:VCALENDAR`, an unescaped `<script>`, a stack trace, SQL text, `postgres`, `supabase` or `PGRST`.
-  - The upper-case id gets either T-JUL's file or the not-found reply, never another talk and never a 5xx.
+## AC-R3-1 — Protect private or unavailable talks
 
----
+R3.1 · integration · P0 · Anyone with the repo.
 
-## R3. Imports correctly into Apple Calendar and Google Calendar
+- **Preconditions.** Standard, draft, and missing talk fixtures. On the standard fixture replace the street and city with distinct private test strings `17 QA Private Lane` and `QA Private City`. Use separate organizer, uninvited signed-in, and signed-out contexts.
+- **Steps.** Open the standard talk as the organizer for the positive control. Open the same talk signed out and then as the uninvited user. As the organizer request the draft and missing talks directly.
+- **Expected.** The organizer sees exactly one Directions link on the standard talk. The signed-out visitor reaches sign-in. The uninvited user sees “This calendar is private.” Both denied responses have zero Directions links and zero occurrences of the saved street or city in the returned calendar content or browser-visible page. The draft and missing responses have zero Directions links.
 
-The real imports are manual (MAN-1 to MAN-3). These are the automated pre-checks on the file.
+## AC-R3-2 — Share only the destination on activation
 
-### AC-R3-1 Fixed instants across DST, midnight and Los Angeles
-- **Covers:** R3.1, R3.2, R3.3 · **Type:** unit · **Priority:** P0 · **Runner:** anyone with the repo
-- **Steps:** Produce and read the files for T-JUL, T-JAN, T-PAST, T-LATE, T-DSTSTART and T-DSTEND. Resolve start and end to UTC, then render them in America/Los_Angeles.
-- **Expected:**
-  - Every instant equals the README's expected-instants table, in both UTC and Los Angeles. For example:
-    - T-DSTSTART: 23:00 – 00:00 UTC (UTC−4).
-    - T-DSTEND: 2027-11-08 00:00 – 01:00 UTC (UTC−5).
-    - T-LATE: ends on 2027-01-15.
-  - No start or end is floating: each date-time has either a `Z` suffix or a TZID.
-  - Every TZID used has exactly 1 matching VTIMEZONE (RFC 5545 §3.2.19).
+R3.2, non-functional security and performance · integration · P0 · Anyone with the repo.
 
-### AC-R3-2 Special text survives, and the file follows the format importers rely on
-- **Covers:** R3.5, R1.5 · **Type:** unit · **Priority:** P0 · **Runner:** anyone with the repo
-- **Steps:** Produce the file for T-SPECIAL. Inspect the raw text, then the unfolded and unescaped values.
-- **Expected:**
-  - **Title:** `Tafsir of Surat al-Kahf; verses 1–10, part 2, with Q&A, notes, and discussion — دروس من سورة الكهف — عبد الله بن يوسف`, byte for byte.
-  - **Location:** `Masjid Al-Huda; East Campus, 45 Oak Ave, Suite 2, Riverton`.
-  - **Notes** contain, each as its own line:
-    - `Reflections; trials, and patience`
-    - `Part of Kahf, Fridays`
-    - the 4 talk-notes lines, consecutive and in order: `Line one`, `Line two; with, punctuation`, `Backslash \ here`, `Arabic: بسم الله الرحمن الرحيم`
-  - **Raw text:**
-    - The values use `\;`, `\,` and `\\` escapes, with no unescaped `;` or `,` inside the SUMMARY, LOCATION or DESCRIPTION values (RFC 5545 §3.3.11).
-    - Every line ends in CR LF.
-    - No physical line is longer than 75 octets (§3.1).
-    - Each physical line decodes as UTF-8 on its own with 0 U+FFFD replacement characters.
-    - The VEVENT has exactly 1 UID and 1 DTSTAMP (§3.6.1), and not both DTEND and DURATION.
+- **Preconditions.** Standard talk, authorized session, network capture including request headers, and location permission set to ask.
+- **Steps.** Open the talk and let Where render. Scroll it into view, focus or hover over Directions without activating it, and observe traffic through load and a further two seconds. Then activate the link once and capture the initial Apple Maps request before it leaves the test browser.
+- **Expected.** Where has the saved location and its Directions link together when the location details become usable. There are zero Apple Maps requests and zero requests for directions before activation. No Masjid Calendar geolocation prompt appears before or on activation. The initial handoff uses `https://maps.apple.com/directions` with only the `destination` parameter, which decodes to `350 5th Ave, New York`. Its URL, body and headers carry zero talk-page URLs, talk or user IDs, titles, speaker details, notes, session information or feed tokens. Apple Maps may request the viewer's location after the handoff.

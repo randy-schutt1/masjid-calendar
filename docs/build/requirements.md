@@ -1,84 +1,65 @@
-# Requirements: add a talk to my calendar
-
-Written 2026-12-10 by product-planner from the owner-approved checklist.
-
-## Owner decisions (2026-12-10)
-
-1. Confirmed talks only, past and upcoming. Cancelled and draft talks show no control, and their file address answers "not found".
-2. The control sits directly under the talk title (mockup option A, chosen at Checkpoint 1). On phone widths (under 640 px) it is at least 44 px tall.
-3. No new dependency of any kind, including test-only ones.
-4. Release as 0.2.0 and start a CHANGELOG.
-5. Signing in from a file address does not return the person to the file automatically; after signing in they open the talk and use the control again. No redirect target is taken from the address.
-6. When the file cannot be delivered (talk cancelled meanwhile, access removed), the browser shows the plain reply `Talk not found.`. No extra UI. An expired or missing session is treated as signed out (R2.1): the sign-in page, no file, no talk details.
-7. If the database or sign-in service is unavailable, either the sign-in page or a "not found" answer is acceptable, provided no talk details or internal error details are shown.
-8. A talk's title and end time are always present (required by the data rules), and the end is always after the start.
-9. Low-priority defaults: on local and preview builds the notes may carry any web address that opens the same talk page; an address or city of only spaces counts as blank; `/version.json` shows the build id, not the version number.
+# Talk directions requirements
 
 ## Summary
 
-A signed-in organizer or speaker can tap "Add to calendar" on a talk's page and get a file with that one talk, which Apple Calendar and Google Calendar import at the right time. Nothing new is stored and nobody new can see anything.
+Masjid Calendar shows a Directions link under Where on a talk’s page when the masjid has a saved street address.\
+People can open Apple Maps directions to that address with one tap.
 
-- **Platforms:** web only. Checked in Safari on iPhone, Safari and Chrome on a Mac, Apple Calendar (iPhone and Mac) and Google Calendar on the web.
-- **Users:** invited organizers, and active speakers whose profile is linked to their sign-in (the same people who can open a talk page today).
+**Platforms** Web app in iPhone Safari, Android Chrome, and desktop browsers.\
+**Users** Invited organizers and active speakers linked to their sign-in.
 
-## Requirements
+Build and independent QA are in scope through Checkpoint 2.
 
-### R1. "Add to calendar" on a talk page — must
-Traces to checklist item 1.
-As an organizer or speaker, I want to add a talk I'm looking at to my own calendar, so that I don't have to type it in.
+## Owner decisions
 
-- **R1.1** On the page of a confirmed talk (upcoming or past), a signed-in organizer and a signed-in active speaker each see exactly 1 control whose visible text is exactly `Add to calendar`.
-- **R1.2** Activating the control by click, tap, or keyboard (Tab to it, then Enter) on desktop Safari and desktop Chrome delivers exactly 1 file whose name ends in `.ics`, and the talk page stays open in that tab.
-- **R1.3** On iPhone Safari, tapping the control shows the system screen that offers to add the event to Calendar, listing exactly 1 event (device check).
-- **R1.4** On the page of a cancelled talk, the control is not shown (0 instances).
-- **R1.5** The file contains exactly 1 event, and that event has:
-  - title `<talk title> — <speaker full name>`, or the talk title alone when the speaker is "To be announced";
-  - location: masjid name, address and city joined by `, `, leaving out any that are blank;
-  - notes that contain, each on its own line and only when present: the topic title, `Part of <series title>`, the talk's notes, and the full web address of the talk page;
-  - start and end equal to the times on the talk page (see R3).
-- **R1.6** The file's title, location and notes are the same as the same talk's entry in the person's subscribed calendar feed (`/subscribe`).
+At Checkpoint 1, the owner replied “Approve with trims”.
 
-Accessibility: the control meets WCAG 2.2 AA (accessible name `Add to calendar`, reachable and operable by keyboard, visible focus, target size 2.5.8, contrast 1.4.3 / 1.4.11).
+1. Drop the Android physical-device check (MAN-2). The owner has no Android phone available for that check.
+2. Use one Apple Maps directions destination on every platform (`https://maps.apple.com/directions?destination=…`). Use the same link regardless of the browser or device. Skip device detection and Google Maps. The link opens Apple Maps when it handles the link and Apple Maps in the browser when the app cannot open it.
 
-### R2. Sign-in and the talk page's visibility rules — must
-Traces to checklist item 2.
-As the owner, I want the file to follow exactly the talk page's rules, so that the calendar stays private.
+At Checkpoint 2 (QA round 2), the owner chose “A: amend tests”.
 
-- **R2.1** A signed-out visitor who opens a talk's file address gets no file and no talk details; they land on the sign-in page. After signing in as an invited person, they receive the file.
-- **R2.2** A signed-in person who is neither an organizer nor an active linked speaker gets a "not found" answer (HTTP 404) with no talk details, for every talk.
-- **R2.3** An organizer or active linked speaker who is removed or deactivated gets HTTP 404 on their next request for any talk's file, without signing out.
-- **R2.4** A draft talk's file address answers HTTP 404 for everyone, organizers included (the talk page also shows "not found" for drafts).
-- **R2.5** A cancelled talk's file address answers HTTP 404.
-- **R2.6** A file address with an id that does not exist, or that is not a valid id, answers HTTP 404.
-- **R2.7** The file address contains the talk's id and nothing else that identifies the person: no feed token, email or other secret.
-- **R2.8** The file response tells browsers and shared caches not to store it (a tester sees `no-store` in its cache header).
+3. On a Mac, macOS hands an ordinary click or Enter on a `maps.apple.com` link to the Maps app, so desktop WebKit on the test Mac sends no browser request; a plain HTML link behaves the same. Browser tests therefore check, in WebKit, the link's exact URL (one `destination` value as in R2.4) and that an ordinary click and Enter activate the link; in Chromium they also check the navigation to that URL. The handoff to the Maps app, and Apple Maps in the browser when no app handles the link, stay device checks on the owner's iPhone (MAN-1). No Docker image or other download.
 
-Security: OWASP Top 10:2025 A01 Broken Access Control (deny by default, enforced on the server by the same database rules as the talk page) and A10 Mishandling of Exceptional Conditions (any failure to load the talk answers 404 with no internal details).
+## R1 — Find directions under Where
 
-### R3. Imports correctly into Apple Calendar and Google Calendar — must
-Traces to checklist item 3.
-As an organizer or speaker, I want the imported event at the right time wherever my calendar is set, so that I show up on time.
+**Checklist item 1** · **Must**
 
-- **R3.1** Imported into Apple Calendar on a device set to the app's time zone (America/New_York), the event's start and end equal the talk page's times, for a talk in daylight-saving time (e.g. July) and one in standard time (e.g. January).
-- **R3.2** Imported on a device set to America/Los_Angeles, the same two talks show 3 hours earlier than the talk page (the page always shows New York time).
-- **R3.3** Imported into Google Calendar on the web (Settings → Import, account time zone America/New_York), the same two talks show the talk page's start and end.
-- **R3.4** Importing creates 1 event in the calendar the person chooses and does not create a new calendar or a subscription.
-- **R3.5** A title, location or notes containing commas, semicolons, line breaks, Arabic text or more than 75 characters imports with that text unchanged.
+As a calendar viewer, I want to find Directions alongside the talk’s location so I can get there.
 
-## Non-functional
+- **R1.1** A viewable talk with a saved street address shows exactly one link named “Directions” under Where, after the masjid name and address. This applies to confirmed and cancelled talks that the viewer can open.
+- **R1.2** A talk with no assigned masjid or a missing, empty, or whitespace-only street address shows zero Directions links. A saved city alone is insufficient.
+- **R1.3** Directions uses the existing talk page’s text style and link color, with an underline visible before hover. Keyboard navigation reaches the link, focus is visible, and Enter activates it. The link is tappable at narrow phone widths. A screen reader identifies it as a link named “Directions.”
 
-- **Security:** OWASP Top 10:2025 A01 and A10 as in R2. No new secrets, keys or environment variables.
-- **Accessibility:** WCAG 2.2 AA for the new control.
-- **Performance:** no target set; the file is one event.
-- **Offline:** none. The app has no offline mode and this adds none.
-- **Data retention:** nothing new is stored. No database change (owner constraint: no migration).
-- **Setup:** no new accounts, sign-ins, installs or settings (owner constraint).
+## R2 — Open directions to the saved address
+
+**Checklist item 1** · **Must**
+
+As a calendar viewer, I want to open directions to the saved address in Apple Maps so I can choose a route.
+
+- **R2.1** On an iPhone running iOS 18.4 or later with Apple Maps available and default link handling, tapping Directions opens Apple Maps in directions mode with the saved address as the destination.
+- **R2.2** The same talk has the same Directions link in iPhone Safari, Android Chrome, and desktop browser profiles. The link uses `https://maps.apple.com/directions` with exactly one `destination` value.
+- **R2.3** When an app does not handle the link, a supported browser opens the Apple Maps website in directions mode with the saved address as the destination.
+- **R2.4** The destination is the saved street address followed by a comma, a space, and the saved city when present. Leading and trailing whitespace is ignored. A missing, empty, or whitespace-only city yields the street alone. Punctuation and non-Latin text arrive as part of the destination.
+
+## R3 — Keep private calendar details private
+
+**Checklist item 1** · **Must**
+
+As an invited viewer, I want the map handoff to share only the destination so other calendar details stay private.
+
+- **R3.1** A signed-out visitor is sent to sign in. A signed-in visitor without calendar access sees the private-calendar notice. Neither response reveals the Directions link or the saved address. A draft or missing talk has no Directions link.
+- **R3.2** Opening a talk page makes zero requests to Apple Maps before activation. Activating Directions shares only the masjid’s street address and optional city as calendar data. Apple Maps receives no talk page address, talk or user identifier, speaker details, notes, session information, or feed token from Masjid Calendar.
+
+## Non-functional requirements
+
+- **Security and privacy.** Apply OWASP ASVS 5.0.0 access control and safe handling of outbound destinations to this feature. The calendar does not ask for the viewer’s location.
+- **Accessibility.** Meet WCAG 2.2 AA for the Directions interaction.
+- **Performance.** Make the link available with the talk’s location details. Loading the page makes zero extra requests for directions.
+- **Offline and retention.** Directions require connectivity to open the provider. Masjid Calendar stores no directions history or new data for this feature.
 
 ## Out of scope
 
-- Google Calendar web link (deferred by the owner).
-- Adding a whole series in one go (deferred by the owner).
-- Reminders/alerts inside the file (deferred by the owner).
-- Outlook-specific checks: not on the checklist. The file is a standard calendar file, so Outlook likely imports it too (unverified, not tested).
-- Updating an already-imported event when a talk later changes: a downloaded file is a one-time copy; the subscribed feed is the way to stay current.
-- Buttons on talk lists, the calendar grid or masjid/speaker pages: the checklist names the talk page only.
+- Release is held for separate approval after Checkpoint 2.
+- Native Android app handling and the Android physical-device check (MAN-2) are outside the approved scope. Android Chrome browser-profile coverage remains in scope.
+- Map embeds, provider selection, in-calendar navigation, address editing, and Directions links on other screens are outside the single talk-page action.

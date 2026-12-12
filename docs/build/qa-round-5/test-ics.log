@@ -1,0 +1,183 @@
+
+> masjid-calendar@0.2.1 test:ics
+> node e2e/talk-ics.mjs
+
+building and starting the app (production build)…
+PASS  AC-R1-1 O sees exactly 1 control named "Add to calendar" on T-JUL  — links=1 texts=1
+PASS  AC-R1-1 the control sits directly under the title (nothing between)  — {"below":true,"between":0}
+PASS  AC-R1-1 O sees exactly 1 control named "Add to calendar" on T-PAST  — links=1 texts=1
+PASS  AC-R1-1 S sees exactly 1 control named "Add to calendar" on T-JUL  — links=1 texts=1
+PASS  AC-R1-1 S sees exactly 1 control named "Add to calendar" on T-PAST  — links=1 texts=1
+PASS  AC-R1-1 S2 sees exactly 1 control named "Add to calendar" on T-JUL  — links=1 texts=1
+PASS  AC-R1-1 O sees 0 controls on T-CANCEL  — found 0
+PASS  AC-R1-1 S sees 0 controls on T-CANCEL  — found 0
+PASS  AC-R1-1 U sees 0 controls on T-JUL  — found 0
+PASS  AC-R1-2 chromium: click gives 1 .ics download, page stays  — talk-2027-07-15.ics
+PASS  AC-R1-2 chromium: Tab to the control, Enter gives 1 .ics download, page stays  — reached=true
+PASS  AC-R1-2 chromium: focus leaves on Tab and returns on Shift+Tab (no trap)  — left=true back=true
+PASS  AC-R1-2 chromium: press, move 100 px off and release gives 0 downloads  — downloads=0
+PASS  AC-R1-2 webkit: click gives 1 .ics download, page stays  — talk-2027-07-15.ics
+PASS  AC-R1-2 webkit: Alt+Tab to the control, Enter gives 1 .ics download, page stays  — reached=true
+PASS  AC-R1-2 webkit: focus leaves on Alt+Tab and returns on Alt+Shift+Tab (no trap)  — left=true back=true
+PASS  AC-R1-2 webkit: press, move 100 px off and release gives 0 downloads  — downloads=0
+PASS  AC-R1-2 iPhone profile: tap gives 1 .ics download, page stays  — talk-2027-07-15.ics
+PASS  AC-R1-2 the address contains the talk's id  — http://localhost:4933/talks/7a1c0000-0000-4000-8000-000000000001/event.ics
+PASS  AC-R1-2 O's and S's addresses are the same string  — http://localhost:4933/talks/7a1c0000-0000-4000-8000-000000000001/event.ics | http://localhost:4933/talks/7a1c0000-0000-4000-8000-000000000001/event.ics
+PASS  AC-R1-2 the address holds no email, feed token, user id or cookie value
+PASS  AC-R1-4 the control's address is found from the page  — http://localhost:4933/talks/7a1c0000-0000-4000-8000-000000000001/event.ics
+PASS  AC-R1-4 T-JUL: 200, text/calendar, no-store  — 200 text/calendar; charset=utf-8 private, no-store
+PASS  AC-R1-4 T-JUL: SUMMARY equals the feed's character for character
+PASS  AC-R1-4 T-JUL: LOCATION equals the feed's character for character
+PASS  AC-R1-4 T-JUL: DESCRIPTION equals the feed's character for character
+PASS  AC-R1-4 T-TBA: 200, text/calendar, no-store  — 200 text/calendar; charset=utf-8 private, no-store
+PASS  AC-R1-4 T-TBA: SUMMARY equals the feed's character for character
+PASS  AC-R1-4 T-TBA: LOCATION equals the feed's character for character
+PASS  AC-R1-4 T-TBA: DESCRIPTION equals the feed's character for character
+PASS  AC-R1-4 T-MIN: 200, text/calendar, no-store  — 200 text/calendar; charset=utf-8 private, no-store
+PASS  AC-R1-4 T-MIN: SUMMARY equals the feed's character for character
+PASS  AC-R1-4 T-MIN: LOCATION equals the feed's character for character
+PASS  AC-R1-4 T-MIN: DESCRIPTION equals the feed's character for character
+PASS  AC-R1-4 T-SPECIAL: 200, text/calendar, no-store  — 200 text/calendar; charset=utf-8 private, no-store
+PASS  AC-R1-4 T-SPECIAL: SUMMARY equals the feed's character for character
+PASS  AC-R1-4 T-SPECIAL: LOCATION equals the feed's character for character
+PASS  AC-R1-4 T-SPECIAL: DESCRIPTION equals the feed's character for character
+PASS  AC-R1-4 the address is http(s), not webcal
+PASS  AC-R1-4 T-JUL: exactly 1 BEGIN:VEVENT and 1 END:VEVENT
+PASS  AC-R1-4 T-JUL: notes are exactly Sabr, Part of Ramadan Nights, Bring a notebook and the talk's address  — ["Sabr","Part of Ramadan Nights","Bring a notebook","http://localhost:4933/talks/7a1c0000-0000-4000-8000-000000000001"]
+PASS  AC-R1-4 T-JUL: title, location and instants are the plan's
+PASS  AC-R1-4 the address line in the notes opens the talk page (200, shows the title)  — http://localhost:4933/talks/7a1c0000-0000-4000-8000-000000000001 200
+PASS  AC-R1-4 O's and S's files are identical apart from DTSTAMP and UID
+PASS  AC-R1-4 no file holds an email, feed token, user id or availability
+PASS  AC-R1-5 America/New_York T-JUL: the page shows 7:00 PM – 8:30 PM on 2027-07-15  — When Thursday, July 15, 2027 7:00 PM – 8:30 PM 11 Safar 1449 AH
+PASS  AC-R1-5 America/New_York T-JUL: the file is 2027-07-15T23:00:00.000Z to 2027-07-16T00:30:00.000Z UTC  — 20270715T230000Z 20270716T003000Z
+PASS  AC-R1-5 America/New_York T-JAN: the page shows 7:00 PM – 8:30 PM on 2027-01-14  — When Thursday, January 14, 2027 7:00 PM – 8:30 PM 6 Sha'ban 1448 AH
+PASS  AC-R1-5 America/New_York T-JAN: the file is 2027-01-15T00:00:00.000Z to 2027-01-15T01:30:00.000Z UTC  — 20270115T000000Z 20270115T013000Z
+PASS  AC-R1-5 America/New_York T-PAST: the page shows 6:30 PM – 7:30 PM on 2026-11-05  — When Thursday, November 5, 2026 6:30 PM – 7:30 PM 25 Jumada al-Ula 1448 AH
+PASS  AC-R1-5 America/New_York T-PAST: the file is 2026-11-05T23:30:00.000Z to 2026-11-06T00:30:00.000Z UTC  — 20261105T233000Z 20261106T003000Z
+PASS  AC-R1-5 America/Los_Angeles T-JUL: the page shows 7:00 PM – 8:30 PM on 2027-07-15  — When Thursday, July 15, 2027 7:00 PM – 8:30 PM 11 Safar 1449 AH
+PASS  AC-R1-5 America/Los_Angeles T-JUL: the file is 2027-07-15T23:00:00.000Z to 2027-07-16T00:30:00.000Z UTC  — 20270715T230000Z 20270716T003000Z
+PASS  AC-R1-5 America/Los_Angeles T-JAN: the page shows 7:00 PM – 8:30 PM on 2027-01-14  — When Thursday, January 14, 2027 7:00 PM – 8:30 PM 6 Sha'ban 1448 AH
+PASS  AC-R1-5 America/Los_Angeles T-JAN: the file is 2027-01-15T00:00:00.000Z to 2027-01-15T01:30:00.000Z UTC  — 20270115T000000Z 20270115T013000Z
+PASS  AC-R1-5 America/Los_Angeles T-PAST: the page shows 6:30 PM – 7:30 PM on 2026-11-05  — When Thursday, November 5, 2026 6:30 PM – 7:30 PM 25 Jumada al-Ula 1448 AH
+PASS  AC-R1-5 America/Los_Angeles T-PAST: the file is 2026-11-05T23:30:00.000Z to 2026-11-06T00:30:00.000Z UTC  — 20261105T233000Z 20261106T003000Z
+PASS  AC-R1-5 Asia/Dubai T-JUL: the page shows 7:00 PM – 8:30 PM on 2027-07-15  — When Thursday, July 15, 2027 7:00 PM – 8:30 PM 11 Safar 1449 AH
+PASS  AC-R1-5 Asia/Dubai T-JUL: the file is 2027-07-15T23:00:00.000Z to 2027-07-16T00:30:00.000Z UTC  — 20270715T230000Z 20270716T003000Z
+PASS  AC-R1-5 Asia/Dubai T-JAN: the page shows 7:00 PM – 8:30 PM on 2027-01-14  — When Thursday, January 14, 2027 7:00 PM – 8:30 PM 6 Sha'ban 1448 AH
+PASS  AC-R1-5 Asia/Dubai T-JAN: the file is 2027-01-15T00:00:00.000Z to 2027-01-15T01:30:00.000Z UTC  — 20270115T000000Z 20270115T013000Z
+PASS  AC-R1-5 Asia/Dubai T-PAST: the page shows 6:30 PM – 7:30 PM on 2026-11-05  — When Thursday, November 5, 2026 6:30 PM – 7:30 PM 25 Jumada al-Ula 1448 AH
+PASS  AC-R1-5 Asia/Dubai T-PAST: the file is 2026-11-05T23:30:00.000Z to 2026-11-06T00:30:00.000Z UTC  — 20261105T233000Z 20261106T003000Z
+PASS  AC-R2-2 O → T-JUL: 200, 1 event  — 200 BEGIN:VCALENDAR VERSION:2.0 PRODID:-//
+PASS  AC-R2-2 O → T-PAST: 200, 1 event  — 200 BEGIN:VCALENDAR VERSION:2.0 PRODID:-//
+PASS  AC-R2-2 O → T-TBA: 200, 1 event  — 200 BEGIN:VCALENDAR VERSION:2.0 PRODID:-//
+PASS  AC-R2-2 O → T-JAN: 200, 1 event  — 200 BEGIN:VCALENDAR VERSION:2.0 PRODID:-//
+PASS  AC-R2-2 O → T-CANCEL: not found  — 404 Talk not found.
+PASS  AC-R2-2 O → T-DRAFT: not found  — 404 Talk not found.
+PASS  AC-R2-2 S → T-JUL: 200, 1 event  — 200 BEGIN:VCALENDAR VERSION:2.0 PRODID:-//
+PASS  AC-R2-2 S → T-PAST: 200, 1 event  — 200 BEGIN:VCALENDAR VERSION:2.0 PRODID:-//
+PASS  AC-R2-2 S → T-TBA: 200, 1 event  — 200 BEGIN:VCALENDAR VERSION:2.0 PRODID:-//
+PASS  AC-R2-2 S → T-JAN: 200, 1 event  — 200 BEGIN:VCALENDAR VERSION:2.0 PRODID:-//
+PASS  AC-R2-2 S → T-CANCEL: not found  — 404 Talk not found.
+PASS  AC-R2-2 S → T-DRAFT: not found  — 404 Talk not found.
+PASS  AC-R2-2 S2 → T-JUL: 200, 1 event  — 200 BEGIN:VCALENDAR VERSION:2.0 PRODID:-//
+PASS  AC-R2-2 S2 → T-PAST: 200, 1 event  — 200 BEGIN:VCALENDAR VERSION:2.0 PRODID:-//
+PASS  AC-R2-2 S2 → T-TBA: 200, 1 event  — 200 BEGIN:VCALENDAR VERSION:2.0 PRODID:-//
+PASS  AC-R2-2 S2 → T-JAN: 200, 1 event  — 200 BEGIN:VCALENDAR VERSION:2.0 PRODID:-//
+PASS  AC-R2-2 S2 → T-CANCEL: not found  — 404 Talk not found.
+PASS  AC-R2-2 S2 → T-DRAFT: not found  — 404 Talk not found.
+PASS  AC-R2-2 U → T-JUL: not found  — 404
+PASS  AC-R2-2 U → T-PAST: not found  — 404
+PASS  AC-R2-2 U → T-TBA: not found  — 404
+PASS  AC-R2-2 U → T-JAN: not found  — 404
+PASS  AC-R2-2 U → T-CANCEL: not found  — 404
+PASS  AC-R2-2 U → T-DRAFT: not found  — 404
+PASS  AC-R2-2 signed out → T-JUL: sign-in page  — 307 /login
+PASS  AC-R2-2 signed out → T-PAST: sign-in page  — 307 /login
+PASS  AC-R2-2 signed out → T-TBA: sign-in page  — 307 /login
+PASS  AC-R2-2 signed out → T-JAN: sign-in page  — 307 /login
+PASS  AC-R2-2 signed out → T-CANCEL: sign-in page  — 307 /login
+PASS  AC-R2-2 signed out → T-DRAFT: sign-in page  — 307 /login
+PASS  AC-R2-2 signed out with S's feed token (?token=): sign-in page  — 307
+PASS  AC-R2-2 U with S's feed token (?token=): not found  — 404
+PASS  AC-R2-2 signed out with S's feed token (x-feed-token header): sign-in page  — 307
+PASS  AC-R2-2 U with S's feed token (x-feed-token header): not found  — 404
+PASS  AC-R2-2 no refused reply contains a test talk, speaker, masjid or calendar text
+PASS  AC-R2-2 every not-found body is the same  — Talk not found.
+PASS  AC-R2-3 before the changes all four get 200  — 200,200,200,200
+PASS  AC-R2-3 O-REVOKE gets the not-found reply on the next request  — 404 Talk not found.
+PASS  AC-R2-3 S-DEACT gets the not-found reply on the next request  — 404 Talk not found.
+PASS  AC-R2-3 S-UNLINK gets the not-found reply on the next request  — 404 Talk not found.
+PASS  AC-R2-3 O still gets 200 with the title
+PASS  AC-R2-4 valid format, no such talk: not found, nothing internal  — 404 Talk not found.
+PASS  AC-R2-4 abc: not found, nothing internal  — 404 Talk not found.
+PASS  AC-R2-4 12345: not found, nothing internal  — 404 Talk not found.
+PASS  AC-R2-4 empty id: 308 then 404, no talk details at any step  — 308 -> 404
+PASS  AC-R2-4 %20: not found, nothing internal  — 404 Talk not found.
+PASS  AC-R2-4 quote-or: not found, nothing internal  — 404 Talk not found.
+PASS  AC-R2-4 id then sql comment: not found, nothing internal  — 404 Talk not found.
+PASS  AC-R2-4 %00: not found, nothing internal  — 404 Talk not found.
+PASS  AC-R2-4 path traversal: not found, nothing internal  — 404 Talk not found.
+PASS  AC-R2-4 script tag: not found, nothing internal  — 404 Talk not found.
+PASS  AC-R2-4 2000 × a: not found, nothing internal  — 404 Talk not found.
+PASS  AC-R2-4 upper-case id: T-JUL's file or not found, never another talk or a 5xx  — 200
+PASS  SEC-1 no cookies right after O's request: sign-in page, no file
+PASS  SEC-1 U right after O's request: not found, no file
+PASS  SEC-1 O's response has no-store and no Age header  — private, no-store age=null
+PASS  SEC-1 Origin request: no allow-origin for evil.example, no * with credentials  — null null
+PASS  SEC-1 OPTIONS preflight: no allow-origin for evil.example, no * with credentials  — null null
+PASS  SEC-1 POST: not a 2xx calendar file  — 405
+PASS  SEC-1 PUT: not a 2xx calendar file  — 405
+PASS  SEC-1 PATCH: not a 2xx calendar file  — 405
+PASS  SEC-1 DELETE: not a 2xx calendar file  — 405
+PASS  SEC-1 the talk page is unchanged afterwards
+PASS  SEC-3 T-INJECT: 200, one Content-Disposition, safe .ics file name, no qa cookie  — 200 attachment; filename="talk-2027-02-25.ics"
+PASS  SEC-3 T-LONG: 200, one Content-Disposition, safe .ics file name, no qa cookie  — 200 attachment; filename="talk-2027-04-08.ics"
+PASS  SEC-3 T-LONG: the title is the full 300 characters then the speaker
+PASS  SEC-3 T-SLASH: 200, one Content-Disposition, safe .ics file name, no qa cookie  — 200 attachment; filename="talk-2027-04-15.ics"
+PASS  SEC-3 the file response has no X-Powered-By  — null
+PASS  A11Y-1 desktop 1280x800 Chromium: target at least 24×24 CSS px  — 144.2×32.0
+PASS  A11Y-1 desktop 1280x800 Chromium: text contrast at rest and on hover  — rest 16.46, hover 15.10
+PASS  A11Y-1 desktop 1280x800 Chromium: icon contrast at least 3:1 (the outline is not measured, amended plan)  — icon 16.46
+PASS  A11Y-1 desktop 1280x800 Chromium: text and icon contrast with the control focused  — via Tab, text 16.46, icon 16.46
+PASS  A11Y-1 desktop 1280x800 Chromium: the focus indicator is visible (the area changes) with at least 3:1 contrast  — via Tab, differs=true border-vs-around 4.65 shadow=rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.549997 -0.0891225 0.0125363 / 0.5) 0px 0px 0px 3px, rgba(0, 0, 0, 0) 0px 0px 0px 0px
+PASS  A11Y-1 desktop 1280x800 Chromium: control not covered at the top edge
+PASS  A11Y-1 desktop 1280x800 Chromium: control not covered at the bottom edge
+PASS  A11Y-1 desktop 1280x800 Chromium: no animation after load, after hover, 1 s after activation  — 0,0,0
+PASS  A11Y-1 phone 375x812 WebKit: target at least 24×44 CSS px  — 144.2×44.0
+PASS  A11Y-1 phone 375x812 WebKit: text contrast at rest and on hover  — rest 16.49, hover 16.49
+PASS  A11Y-1 phone 375x812 WebKit: icon contrast at least 3:1 (the outline is not measured, amended plan)  — icon 16.49
+PASS  A11Y-1 phone 375x812 WebKit: text and icon contrast with the control focused  — via Alt+Tab, text 16.49, icon 16.49
+PASS  A11Y-1 phone 375x812 WebKit: the focus indicator is visible (the area changes) with at least 3:1 contrast  — via Alt+Tab, differs=true border-vs-around 4.65 shadow=rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.55 -0.089124 0.012526 / 0.5) 0px 0px 0px 3px, rgba(0, 0, 0, 0) 0px 0px 0px 0px
+PASS  A11Y-1 phone 375x812 WebKit: control not covered at the top edge
+PASS  A11Y-1 phone 375x812 WebKit: control not covered at the bottom edge
+PASS  A11Y-1 phone 375x812 WebKit: no animation after load, after hover, 1 s after activation  — 0,0,0
+PASS  A11Y-2 320×640: full text visible, not clipped, no sideways scrolling  — {"text":"Add to calendar","inside":true,"clip":false,"hscroll":false,"ellipsis":false}
+PASS  A11Y-2 320×640: activating gives 1 .ics download
+PASS  A11Y-2 200 % zoom at 1280×800 (640×400 CSS px at 2×): full text visible, not clipped, no sideways scrolling  — {"text":"Add to calendar","inside":true,"clip":false,"hscroll":false,"ellipsis":false}
+PASS  A11Y-2 200 % zoom at 1280×800 (640×400 CSS px at 2×): activating gives 1 .ics download
+PASS  PERF-1 1280×800: layout shift at most 0.1  — CLS 0.0000
+PASS  PERF-1 1280×800: the control's corner moves 0 px  — moved 0
+PASS  PERF-1 375×812: layout shift at most 0.1  — CLS 0.0125
+PASS  PERF-1 375×812: the control's corner moves 0 px  — moved 0
+PASS  ED-1 step 1: talk cancelled meanwhile: no file, the plain text 'Talk not found.'  — downloads=0 body=Talk not found.
+PASS  ED-1 step 2: speaker deactivated meanwhile: no file, the plain text 'Talk not found.'  — downloads=0 body=Talk not found.
+PASS  ED-1 step 3: cookies cleared meanwhile: no file, the sign-in page, no talk details  — downloads=0 http://localhost:4933/login
+PASS  SEC-4 database unreachable: the sign-in page or the not-found reply, not a 5xx  — 200 http://localhost:4933/login
+PASS  SEC-4 database unreachable: no talk details, no internal details in the body
+PASS  SEC-4 after the database is back the file is served again
+PASS  SEC-7 package.json: 0 dependency entries added or changed
+PASS  SEC-7 the lockfile is identical to origin/main
+PASS  SEC-7 no service key, 'service_role' or feed token in the files browsers receive
+PASS  AC-R2-1 step 1: signed out lands on the sign-in page, no download, no return target  — http://localhost:4933/login
+PASS  AC-R2-1 step 1: no response in the chain has talk details or a calendar
+PASS  AC-R2-1 step 2: with injected return targets, the sign-in address has none  — http://localhost:4933/login
+PASS  AC-R2-1 step 2: the magic link arrived in Mailpit
+PASS  AC-R2-1 step 2: Supabase returned a one-time code  — 303
+PASS  AC-R2-1 step 2: after sign-in the browser is on the app, not on the file; 0 downloads; nothing sent to evil.example  — http://localhost:4933/admin
+PASS  AC-R2-1 step 3: on the talk page the control gives 1 .ics download
+PASS  AC-R2-1 step 4: after signing out the file address gives the sign-in page, no download
+PASS  AC-R2-1 step 5: the copied cookies of the ended session give no file (sign-in page or not found)  — 307 http://localhost:4933/login
+PASS  SEC-8 server output and browser console: no email, feed token or session cookie
+PASS  SEC-8 server output and browser console: no string starting with eyJ
+PASS  REL-1 each of the 27 automated plan IDs starts at least one test name  — missing: 
+
+176 passed, 0 failed (176 checks)

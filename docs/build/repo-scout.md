@@ -1,43 +1,46 @@
-# Repo scout: add talk to calendar (.ics)
+# Repository scout — Masjid Calendar Directions
 
-Run 2026-12-10. Platform web. Google Sheets tool was available and read. Nothing installed, cloned or forked.
+**Recommendation.** Borrow the existing app’s address and link patterns for a single HTTPS Directions link under Where. Use a Google Maps directions URL for cross-platform handoff. Add no dependency and fork no repository.
 
-## Recommendation
+**Owner’s catalog.** Read `Catalog!A1:K1000` through the Google Sheets connector, including cell hyperlinks. The range contained 98 populated entries after the header, with 0 direct GitHub repository links and 0 entries graded. All 98 entries lacked a direct repository link. The map-related search hits described learning maps and mind maps, so none warranted a GitHub name search. [AI_Tools_Skills_Catalog](https://docs.google.com/spreadsheets/d/109_M_M0_EBvm6mXXNPjAyJKkJpLKNVKHEc6U-M531vg/edit)
 
-Borrow 0, fork none: build on `src/lib/ical.ts` (add a single-event builder next to `buildCalendar`). Optionally use `ical.js` (MPL-2.0) or `node-ical` (Apache-2.0) as a dev-only parser in tests, only if the owner approves a new dev dependency.
+## Reuse candidates
 
-## Why not a library
+Repository metadata came from individual `gh api` calls on December 10, 2026, Eastern time. Push times are UTC.
 
-The existing writer already emits UTC `DTSTART`/`DTEND` (`...Z`), `UID`, `DTSTAMP`, escaped text, 75-octet folding and CRLF. UTC times mean no VTIMEZONE block is needed, which is the main risk for "right time zone" in Apple and Google Calendar. A one-event file is a small variation of what is there. For single-event output, drop the feed-only lines (`X-WR-CALNAME`, `REFRESH-INTERVAL`) (whether Apple Calendar reacts to `X-WR-CALNAME` on import is unverified).
+| Name | URL | Stars | License | Last push | Status | Verdict | Reason | Checklist items it serves |
+| --- | --- | ---: | --- | --- | --- | --- | --- | --- |
+| Masjid Calendar | [Owner repository](https://github.com/randy-schutt1/masjid-calendar) | 0 | No SPDX license reported | 2026-12-10 19:51 | ok | borrow | Reuse the owner's authorized talk-to-masjid data and the masjid page's plain external Directions anchor as a UI pattern. The owner can reuse their own code. | Directions under Where |
+| Next.js | [vercel/next.js](https://github.com/vercel/next.js) | 144,059 | MIT | 2026-12-11 02:36 | ok | skip | The installed framework already serves the talk page. A standard anchor suffices for the handoff. | Talk page |
+| Leaflet | [Leaflet/Leaflet](https://github.com/Leaflet/Leaflet) | 46,053 | BSD-2-Clause | 2026-12-09 12:45 | ok | skip | Provides an interactive map on the page. The feature only needs to open directions. | Maps handoff |
+| MapLibre GL JS | [maplibre/maplibre-gl-js](https://github.com/maplibre/maplibre-gl-js) | 12,291 | NOASSERTION | 2026-12-10 13:22 | ok | skip | Provides browser map rendering. A directions URL supplies the handoff. | Maps handoff |
+| Google Maps JS API Loader | [googlemaps/js-api-loader](https://github.com/googlemaps/js-api-loader) | 452 | Apache-2.0 | 2026-12-07 06:53 | ok | skip | Loads a browser SDK. Google Maps documents a plain HTTPS directions URL that needs no API key. | Maps handoff |
+| React Google Maps | [visgl/react-google-maps](https://github.com/visgl/react-google-maps) | 1,966 | MIT | 2026-12-08 07:31 | ok | skip | Provides React wrappers for embedded maps and API access. | Maps handoff |
+| OSRM | [Project-OSRM/osrm-backend](https://github.com/Project-OSRM/osrm-backend) | 8,282 | BSD-2-Clause | 2026-12-11 01:15 | ok | skip | A routing backend would duplicate route calculation the maps provider already performs. | Route to the masjid |
 
-## Candidates
+## Existing app patterns
 
-| Name | URL | Stars | License | Last push | Status | Verdict | Reason | Checklist |
-|---|---|---|---|---|---|---|---|---|
-| adamgibbons/ics | https://github.com/adamgibbons/ics | 788 | ISC | 2026-12-08 | ok | skip | Permissive and maintained, but duplicates the existing writer and adds a dependency | 1, 3 |
-| sebbo2002/ical-generator | https://github.com/sebbo2002/ical-generator | 859 | MIT | 2026-12-09 | ok | skip | Same: heavier than needed; handles VTIMEZONE, which we avoid with UTC | 1, 3 |
-| kewisch/ical.js | https://github.com/kewisch/ical.js | 1189 | MPL-2.0 | 2026-12-08 | ok (renamed from mozilla-comm/ical.js) | borrow (test only, flagged) | Parse the generated .ics in unit tests to assert start/end/UID. Dev dependency only, so MPL obligations (file-level copyleft) do not reach app code | 3 |
-| jens-maus/node-ical | https://github.com/jens-maus/node-ical | 175 | Apache-2.0 | 2026-12-01 | ok | borrow (test only, alternative) | Permissive alternative parser for round-trip tests | 3 |
-| PyCalendar/icalendar | https://github.com/PyCalendar/icalendar | 1198 | BSD-2-Clause | 2026-12-10 | ok (renamed from collective/icalendar) | skip | Python; app is TypeScript | 3 |
-| add2cal/add-to-calendar-button | https://github.com/add2cal/add-to-calendar-button | 1491 | NOASSERTION (LICENSE.txt is Elastic License 2.0, see flags) | 2026-12-07 | ok | skip (ideas only) | Web component with Google/Outlook links; Google link and menus are deferred. Unlicensed per rules: no code copied. UX idea only: offer a plain "Add to calendar" button | 1 |
-| nwcell/ics.js | https://github.com/nwcell/ics.js | 634 | MIT | 2024-01-02 | stale | skip | Browser VCS generator, stale | 1 |
-| johnlarkin1/claude-code-extensions (ics-generator skill) | https://github.com/johnlarkin1/claude-code-extensions | 20 | none | 2026-07-31 | ok | skip | No license; a Claude skill for ad-hoc .ics, not an app dependency. Not read | 1 |
-| catendar/skills | https://github.com/catendar/skills | 0 | none | 2026-02-12 | ok | skip | No license, 0 stars | 1 |
+- The talk page’s **Where** section already uses the related masjid’s address and city from the signed-in visitor’s `getEvent()` query. The related masjid and its address fields can be null. The organizer form trims address fields and stores empty values as null. Calendar export also treats whitespace-only legacy values as blank. [Talk page](../../src/app/talks/%5Bid%5D/page.tsx), [data query](../../src/lib/data.ts), [organizer fields](../../src/lib/entities.ts), [calendar export](../../src/lib/ical.ts)
+- The masjid detail page uses a plain external **Directions** anchor with `rel="noreferrer"` and address encoding. Its Apple Maps `q` parameter opens a search. Reuse the link pattern with a directions endpoint. Offer the link when the street address has text after trimming, append the city when available, and send only that encoded destination to the provider. [Masjid page](../../src/app/masjids/%5Bid%5D/page.tsx)
+- Google documents `https://www.google.com/maps/dir/?api=1&destination=…` for opening route directions. Google Maps handles the link in its iOS or Android app when available, with a browser fallback. Apple documents `https://maps.apple.com/directions?destination=…` for native Apple Maps on iOS 18.4 and later. Google’s universal URL is the recommended default for one link across phones and desktops. Native handoff and fallback remain device checks after Checkpoint 1. [Google Maps URLs](https://developers.google.com/maps/documentation/urls/get-started#directions), [Apple Maps URLs](https://developer.apple.com/documentation/mapkit/unified-map-urls.md)
 
-## Flags
+## License flags
 
-- kewisch/ical.js: MPL-2.0 (file-level copyleft). Fine as an unmodified dev-only test dependency.
-- add2cal/add-to-calendar-button: license reported as `NOASSERTION`; LICENSE.txt is Elastic License 2.0 (source-available, not OSI; restricts offering it as a hosted service and circumventing license-key features). Ideas only, no code copied.
-- johnlarkin1/claude-code-extensions and catendar/skills: no license, ideas only.
+- **MapLibre GL JS** — GitHub returned `NOASSERTION`. Treat it as unlicensed for this scout. Ideas only.
+- **Masjid Calendar** — GitHub returned a null license for the existing private project. This finding applies to third-party redistribution, while the owner can reuse patterns within the original project.
+- **Forge’s vendored Vercel web design guidelines** — existing verdict reports no upstream license file. Keep the existing copy private and unmodified.
+- No copyleft candidates appeared in the graded set.
 
 ## Sources
 
-- Owner catalog (Catalog!A1:K1000): read OK, 98 data rows. 8 have a github.com link (Camoufox, Cline, Excalidraw, Kronos, LibreChat, Odysseus, PhotoGIMP, Stirling PDF), none relevant to calendars. The other ~90 have no link and none is calendar-related; not graded (row count from my own tally, approximate).
-- SOURCES.md: nothing relevant (no calendar/ICS entries; nothing to re-vet).
-- skills.sh: discovery by web search only; found the two ics skills above. Install counts not used.
-- GitHub Top-100 (EvanLi/Github-Ranking README): no calendar or ICS project (grep hits were word matches only).
-- trendshift.io: fetched; no calendar or ICS repos in the daily list.
+1. **Owner catalog.** Read successfully and counted from a scratch export using Python. [Catalog](https://docs.google.com/spreadsheets/d/109_M_M0_EBvm6mXXNPjAyJKkJpLKNVKHEc6U-M531vg/edit)
+2. **Forge vetted skills.** `~/projects/forge/claude-skills/SOURCES.md` was readable. Its existing verdict takes `web-accessibility` as a locally vendored MIT reference for later QA and `web-design-guidelines` as an existing private, unmodified copy because the upstream repository lacks a license file. Neither provides the maps handoff.
+3. **skills.sh.** Directory and targeted maps-directions discovery yielded no handoff candidate. [Skills directory](https://www.skills.sh/)
+4. **GitHub Top 100.** Read the README and the overall, TypeScript and JavaScript star lists via `gh api`. Next.js and Leaflet surfaced. The TypeScript list supplied no directly relevant candidate. Additional mapping and routing candidates were checked individually via `gh api`. [GitHub Ranking](https://github.com/EvanLi/Github-Ranking)
+5. **Trendshift.** The public daily listing loaded and yielded no directly relevant repository. [Trendshift](https://trendshift.io/)
+
+All requested discovery sources were accessible.
 
 ## Needs the owner
 
-Nothing required. Optional, only if wanted for tests: `npm i -D ical.js` (https://github.com/kewisch/ical.js) or `node-ical` (https://github.com/jens-maus/node-ical). Not installed.
+No install, download, or additional owner input is needed for the recommended reuse. Implementation, QA execution, and release remain deferred until after Checkpoint 1.

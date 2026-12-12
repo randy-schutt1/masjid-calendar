@@ -1,121 +1,48 @@
-# Security tests
+# Security
 
-Standard: the `owasp-security` skill, which uses **OWASP Top 10:2025** and **ASVS 5.0** (requirement IDs cited from 5.0 only). The app has no AI features, so the LLM and Agentic Top 10 lists do not apply.
+Category names follow the `owasp-security` skill's OWASP Top 10:2025. Requirement references use OWASP ASVS 5.0.0. The feature's boundaries are the private talk and location read, the stored address rendered as text and sent out on activation, and the release artifacts. [OWASP ASVS 5.0.0](https://asvs.owasp.org/).
 
-Test data and preconditions are defined in [README.md](README.md#test-data-local-database-only). The "not-found reply" is defined in [acceptance.md](acceptance.md).
+## SEC-1 — Keep authorization and row-level reads scoped to the viewer
 
-## Surfaces and data flows
+R3.1, non-functional security · integration · P0 · Anyone with the repo.
 
-| Surface | Who can reach it | Data |
-|---|---|---|
-| The `Add to calendar` control on the talk page | Signed-in organizers and active linked speakers | Points at the file address |
-| The file address (new) | Anyone can send a request to it | Talk title, speaker name, masjid address, topic, series, notes, talk page address |
-| The sign-in redirect for a signed-out request | Anyone | Must carry no return target (decision 5) |
-| The existing subscribed feed | Holders of a feed token | Must not unlock the file |
+- **Mapping.** A01 Broken Access Control and A07 Authentication Failures. ASVS `v5.0.0-8.2.1`, `v5.0.0-8.2.2`, `v5.0.0-8.3.1`, `v5.0.0-7.4.1`.
+- **Preconditions.** Standard talk, concurrent isolated organizer and uninvited sessions, a separate signed-out session, and the local data service using ordinary viewer identities.
+- **Steps.** Warm the talk with the organizer session. Open its URL as the uninvited and signed-out viewers. For the relevant talk and saved-location reads, exercise the standing row-level policies with each viewer identity. Sign out the organizer in that context and reload the talk. Repeat with an expired test session.
+- **Expected.** Authorized reads return the fixture. Row-level reads by uninvited and signed-out viewers disclose zero private talk and location rows. The warm authorized view discloses zero saved address or Directions data to either unauthorized session, including any page data sent to the browser. Logout and expiry lead to sign-in with zero fixture data.
 
-## Where each OWASP area is covered
+## SEC-2 — Treat stored address characters as data
 
-| Area | Category | Tests |
-|---|---|---|
-| Access control | A01:2025 Broken Access Control | AC-R2-1 (open redirect), AC-R2-2 (matrix, feed token), AC-R2-3, AC-R1-2 (address), AC-R1-4 (data in the file), SEC-1 |
-| Injection | A05:2025 Injection | AC-R2-4 (ids), SEC-2, SEC-3 |
-| Authentication and sessions | A07:2025 Authentication Failures | AC-R2-1 steps 4–5, ED-1 step 3 |
-| Exceptional conditions | A10:2025 Mishandling of Exceptional Conditions | AC-R2-2, AC-R2-4, SEC-4 |
-| Misconfiguration and headers | A02:2025 Security Misconfiguration | SEC-1, SEC-3 |
-| Vulnerable dependencies | A03:2025 Software Supply Chain Failures | SEC-5, SEC-7 |
-| Secrets in the repo or bundle | A04:2025 Cryptographic Failures (the skill's checklist files secrets under A04) | SEC-6, SEC-7 |
-| Sensitive data in logs | A09:2025 Security Logging and Alerting Failures | SEC-8 |
+R2.2, R2.4, R3.2, non-functional security · integration · P0 · Anyone with the repo.
 
-### SEC-1 Nobody else can get the file through a cache, another site or another HTTP method
-- **Category:** A01:2025 Broken Access Control; A02:2025 Security Misconfiguration
-- **Covers:** R2.8, R2, NF5 · **Type:** integration · **Priority:** P0 · **Runner:** anyone with the repo (the live cache check is in MAN-2)
-- **Preconditions:** P-PROD-LOCAL. Signed in as O.
-- **Steps:**
-  1. As O, request T-JUL's file. Within 5 seconds, request the same address with no cookies, then as U.
-  2. As O, request it with `Origin: https://evil.example`, and send an OPTIONS preflight from that origin.
-  3. As O, send POST, PUT, PATCH and DELETE to the file address, then reload T-JUL's talk page.
-- **Expected:**
-  - Step 1:
-    - The no-cookie request gets the sign-in page, and U gets the not-found reply. Neither contains `BEGIN:VCALENDAR`.
-    - O's response has `no-store` in `Cache-Control` and no `Age` header.
-  - Step 2: no `Access-Control-Allow-Origin: https://evil.example`, and no `*` together with `Access-Control-Allow-Credentials: true`.
-  - Step 3:
-    - None of the 4 methods answers 2xx with a `text/calendar` body.
-    - The talk page shows the same title, speaker, masjid, times and confirmed status as before.
+- **Mapping.** A05 Injection and A01 Broken Access Control. ASVS `v5.0.0-1.2.1`, `v5.0.0-1.2.2`.
+- **Preconditions.** Authorized session and a saved street containing literal `12 <b>QA</b> #4 & marker=QA_ADDRESS` with city `New York`. Intercept the provider handoff.
+- **Steps.** Inspect the rendered street, then activate its Directions link on desktop, iPhone Safari and Android Chrome profiles. Check the effective navigation URL and parsed query.
+- **Expected.** The complete street displays as text, with zero elements generated from its markup-like characters. Each handoff targets `https://maps.apple.com/directions` with a single query parameter named `destination` and no fragment. It decodes to `12 <b>QA</b> #4 & marker=QA_ADDRESS, New York`. The stored text creates zero separate request fields, redirects or executable content.
 
-### SEC-2 Text in a talk can't add events or properties to the file
-- **Category:** A05:2025 Injection (output encoded for its context: iCalendar TEXT, RFC 5545 §3.3.11)
-- **Covers:** R1.5, R3.5 · **Type:** unit · **Priority:** P0 · **Runner:** anyone with the repo
-- **Abuse:** An organizer, or a speaker through a topic title, writes text that closes the event and adds a second event or an attachment for everyone who downloads it.
-- **Steps:** Produce the file for T-INJECT. Read the raw text, then the unescaped values.
-- **Expected:**
-  - Exactly 1 `BEGIN:VEVENT` line and exactly 1 `END:VEVENT` line.
-  - No line starts with `ATTACH`, and no SUMMARY equals `Injected`.
-  - The unescaped title and notes equal the source text, with each CR LF in the source as a line break.
+## SEC-3 — Check privacy controls and security headers
 
-### SEC-3 Response headers: no injection, safe file names, no weaker than the talk page
-- **Category:** A05:2025 Injection (header injection); A02:2025 Security Misconfiguration (security headers)
-- **Covers:** R1.2, R2 · **Type:** integration · **Priority:** P1 · **Runner:** anyone with the repo (repeated live in MAN-2)
-- **Preconditions:** P-PROD-LOCAL. Signed in as O.
-- **Steps:**
-  1. Request the files of T-INJECT, T-LONG and T-SLASH, and read the raw headers.
-  2. Request T-JUL's talk page and its file, and list these headers on each: `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`.
-- **Expected:**
-  - Step 1:
-    - Each response is HTTP 200, with at most 1 `Content-Disposition` header and no `Set-Cookie` named `qa`.
-    - Each file name given ends in `.ics`, is at most 255 bytes, and contains no CR, LF, `/`, `\` or unescaped `"`.
-    - T-LONG's file title is its full 300-character title, then ` — Yusuf Ahmed`.
-  - Step 2:
-    - Every header in that list that the talk page sends is also on the file response, with the same value.
-    - The file response has no `X-Powered-By`.
+R3.1, R3.2, non-functional security · integration · P1 · Anyone with the repo.
 
-### SEC-4 Backend unavailable: fails closed, shows nothing internal
-- **Category:** A10:2025 Mishandling of Exceptional Conditions (ASVS 5.0 16.5.1)
-- **Covers:** R2 security note, decision 7 · **Type:** integration · **Priority:** P0 · **Runner:** anyone with the repo
-- **Preconditions:** P-PROD-LOCAL. Signed in as O. Stop the local database (the local Supabase stack) while the app keeps running. Restart it afterwards.
-- **Steps:** Request T-JUL's file address.
-- **Expected:**
-  - The reply is the sign-in page or the not-found reply (decision 7). It is not a 5xx error page.
-  - The body has no `BEGIN:VCALENDAR` and no talk details.
-  - The body has no stack trace and no database host or port.
-  - The body contains none of: `ECONNREFUSED`, `postgres`, `supabase`, `PGRST`, `fetch failed`.
+- **Mapping.** A02 Security Misconfiguration and A09 Security Logging and Alerting Failures. ASVS `v5.0.0-3.4.5`, `v5.0.0-14.2.3`, `v5.0.0-14.2.5`, `v5.0.0-16.2.5`.
+- **Preconditions.** Base and candidate production-mode builds with equivalent local config, standard talk, and authorized and unauthorized sessions. Capture response and outgoing request headers and local application logs.
+- **Steps.** Compare the talk page and denied responses on the base and candidate. Activate Directions on the candidate, then inspect the request and the new log entries. Use only disposable credentials in the fixture.
+- **Expected.** Existing security headers and private-response cache protections are present with equivalent protection. Zero public cache responses contain private talk data. The initial Apple Maps navigation sends zero private talk-page URLs or identifiers in the effective referrer. Directions contributes zero log entries containing the raw destination, talk detail markers, credentials, session values or feed token. Routine logs from loading the calendar page are compared separately against the base.
 
-### SEC-5 Dependency scan (osv-scanner)
-- **Category:** A03:2025 Software Supply Chain Failures
-- **Covers:** NF1 · **Type:** integration (scan) · **Priority:** P0 · **Runner:** anyone with the repo, with `osv-scanner` installed (installing it needs the owner's approval)
-- **Steps:** Run `~/.claude/skills/build/bin/security-scan.sh <repo> <repo>/docs/build/scans`. Read the `deps` line.
-- **Expected:** `PASS    deps ...`, or `FAIL` where every finding is pre-existing.
-  - A finding fails this test only if this change adds the vulnerable package or upgrades into it. That means its package@version is not in the base commit's lockfile.
-  - Findings whose package@version is already in the base commit's lockfile are pre-existing. The QA report lists each one for the owner (package, version, advisory id, and the dependency that pulls it in), and they do not fail SEC-5.
-  - `NOT RUN` is reported as NOT RUN, never as a pass, and goes in HANDOFF under External blockers.
+## SEC-4 — Dependency scan
 
-### SEC-6 Secret scan (gitleaks, redacted)
-- **Category:** A04:2025 Cryptographic Failures
-- **Covers:** NF1, NF6 · **Type:** integration (scan) · **Priority:** P0 · **Runner:** anyone with the repo, with `gitleaks` installed (installing it needs the owner's approval)
-- **Steps:** Use the same run as SEC-5. Read the `secrets` line.
-- **Expected:** `PASS    secrets ...`.
-  - `FAIL` fails this test. The report stays redacted.
-  - `NOT RUN` is NOT RUN, never a pass.
+Non-functional security · integration · P0 · Anyone with the repo and scanner.
 
-### SEC-7 No new dependency, and no secrets in the client bundle
-- **Category:** A03:2025 Software Supply Chain Failures; A04:2025 Cryptographic Failures
-- **Covers:** D3 (owner decision 3), NF6 · **Type:** integration · **Priority:** P0 · **Runner:** anyone with the repo
-- **Steps:**
-  1. `git fetch`, then compare `package.json` and the lockfile between `origin/main` and the branch head.
-  2. Make a production build. Search every file it serves to browsers for these values: the local `SUPABASE_SERVICE_ROLE_KEY` value, the string `service_role`, and O's and S's feed token values.
-- **Expected:**
-  - Step 1:
-    - 0 entries added or changed in any dependencies section.
-    - The lockfile's set of package names and versions is identical.
-  - Step 2: 0 matches.
+- **Mapping.** A03 Software Supply Chain Failures. OWASP Top 10:2025.
+- **Preconditions.** Dependency manifests and lockfiles at the candidate and base commits, with `osv-scanner` available and its advisory data reachable.
+- **Steps.** Run `~/.codex/skills/sahil/bin/security-scan.sh` for both revisions under comparable conditions. Record dependency findings by package, version and advisory.
+- **Expected.** Zero vulnerable packages or advisory findings introduced by additions or upgrades in the candidate. Report findings already present on the base to the owner as pre-existing. A scanner that did not run is **NOT RUN**.
 
-### SEC-8 Logs hold no tokens, cookies or emails
-- **Category:** A09:2025 Security Logging and Alerting Failures
-- **Covers:** NF1 · **Type:** integration · **Priority:** P1 · **Runner:** anyone with the repo
-- **Preconditions:** P-LOCAL, with the server output captured to a file.
-- **Steps:** Run AC-R2-2, AC-R2-4 and SEC-4 while capturing. Search the server output and the browser console output.
-- **Expected:** 0 occurrences of:
-  - O's, S's or U's email
-  - any feed token value
-  - any session cookie value
-  - any string starting with `eyJ`
+## SEC-5 — Redacted secret scan and client artifact check
+
+R3.2, non-functional security · integration · P0 · Anyone with the repo and scanner.
+
+- **Mapping.** A02 Security Misconfiguration and A04 Cryptographic Failures. ASVS `v5.0.0-14.2.1` for inadvertent credential exposure in the outbound request, also exercised in AC-R3-2.
+- **Preconditions.** Candidate checkout, `gitleaks` available, and built publicly served client assets. Use disposable, distinct values for the local service credential, session and feed-token checks.
+- **Steps.** Run `~/.codex/skills/sahil/bin/security-scan.sh` and inspect the redacted `gitleaks` result. Inspect the public assets and the signed-out response for those private values and fixture data.
+- **Expected.** Zero confirmed secret findings in the scan and zero private credentials, session or feed tokens, or fixture-address values in public assets or signed-out responses. Record only redacted results. A scanner that did not run is **NOT RUN**.

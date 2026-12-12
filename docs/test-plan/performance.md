@@ -1,20 +1,11 @@
-# Performance tests
+# Performance
 
-The requirements set **no performance target**, because the file holds one event. One check makes sure the new control doesn't make the talk page jump. It uses the Core Web Vitals "good" threshold for CLS as the official source states it.
+The good Core Web Vitals cutoffs are LCP ≤ 2.5 seconds, INP ≤ 200 milliseconds, and CLS ≤ 0.1, evaluated at the 75th percentile separately for mobile and desktop. This plan uses a pre-release lab proxy. Source read 2026-12-10. [Web Vitals](https://web.dev/articles/vitals).
 
-The check is a **lab measurement, used as a pre-release proxy**. The app collects no field data.
+## PERF-1 — Authenticated talk-page Web Vitals
 
-Source: https://web.dev/articles/vitals, read 2026-12-10. It gives CLS 0.1 or less, at the 75th percentile of page loads.
+R1.1, R3.2, non-functional performance · e2e · P1 · Anyone with the repo.
 
-No target is set for LCP, INP/TBT or file delivery time. The requirements give none, and the Lighthouse checks in the earlier draft were dropped at the owner's request.
-
-### PERF-1 The talk page does not shift when the control appears
-- **Covers:** NF3, decision 2 (control under the title) · **Type:** e2e · **Priority:** P1 · **Runner:** anyone with the repo
-- **Preconditions:** P-PROD-LOCAL ([README](README.md#how-the-plan-is-run)). Signed in as O. Chromium, because WebKit does not report layout shifts. Viewports 1280×800 and 375×812.
-- **Steps:**
-  1. Load T-JUL's talk page.
-  2. Sum the layout-shift values without recent input, from navigation to 5 seconds after load.
-  3. Record the control's position at first paint and at 5 seconds.
-- **Expected:**
-  - At each viewport, the sum is at most 0.1.
-  - The control's top-left corner moves by 0 CSS px.
+- **Preconditions.** Production-mode build, standard talk and authorized session on a local test service. Use Chromium DevTools performance measurement or a browser automation collector of actual LCP, INP and CLS. Use unthrottled desktop and mobile emulation at 390 by 844 CSS px with 4× CPU slowdown, 150 ms latency, 1.6 Mbit/s download and 750 kbit/s upload. Record the browser version, machine and applied profile. Intercept the Apple Maps navigation so the timings measure the talk page.
+- **Steps.** Collect five cold page loads per profile, retaining only the sign-in state between runs. In each run wait for Where, use a real pointer interaction inside Where while the page is open, then activate Directions. Capture the three metrics for the talk document. If a metric is missing, repeat the run with interaction tracking enabled. Compute a separate nearest-rank 75th percentile for each profile and metric.
+- **Expected.** Both profiles have LCP ≤ 2.5 seconds, INP ≤ 200 milliseconds, and CLS ≤ 0.1. The Directions link is available when Where shows the saved location, and capture shows zero Apple Maps requests and zero requests for directions before activation. Record missing metrics as NOT RUN if measurement remains unavailable.

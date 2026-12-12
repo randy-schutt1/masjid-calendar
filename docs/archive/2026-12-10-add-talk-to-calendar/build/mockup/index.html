@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: Add to calendar (talk page)</title>
+<style>
+/* Tokens copied from src/app/globals.css (light theme). */
+:root{
+  --background:oklch(0.985 0.008 85); --foreground:oklch(0.22 0.03 175);
+  --card:oklch(1 0 0); --primary:oklch(0.43 0.085 172); --primary-foreground:oklch(0.985 0.01 85);
+  --secondary:oklch(0.95 0.02 85); --secondary-foreground:oklch(0.3 0.05 172);
+  --muted:oklch(0.955 0.012 85); --muted-foreground:oklch(0.5 0.025 175);
+  --destructive:oklch(0.577 0.245 27.325); --border:oklch(0.9 0.015 85); --ring:oklch(0.55 0.09 172);
+  --radius:0.75rem;
+}
+*{box-sizing:border-box;border-color:var(--border)}
+body{margin:0;background:var(--background);color:var(--foreground);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:16px;line-height:1.5;padding-bottom:132px}
+.heading{font-family:Georgia,ui-serif,serif}
+.arabic{font-family:"Geeza Pro","Amiri",serif}
+.stage{padding:24px 12px;display:flex;justify-content:center}
+.viewport{width:100%;max-width:760px}
+.viewport.phone{max-width:375px;border:1px solid #bbb;border-radius:28px;padding:16px 12px;background:var(--background);box-shadow:0 0 0 6px #e7e7e7}
+/* article = "mx-auto max-w-2xl rounded-2xl border bg-card p-6 sm:p-8" */
+article{background:var(--card);border:1px solid var(--border);border-radius:calc(var(--radius)*1.8);padding:32px}
+.phone article{padding:24px}
+.bar{display:block;height:6px;width:64px;border-radius:999px;margin-bottom:16px;background:oklch(0.6 0.1 172)}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:500;border:1px solid transparent}
+.b-sec{background:var(--secondary);color:var(--secondary-foreground)}
+.b-out{border-color:var(--border);color:var(--foreground)}
+.b-des{background:oklch(0.577 0.245 27.325 / .1);color:var(--destructive)}
+h1{margin:0;font-size:30px;line-height:1.2;font-weight:600;letter-spacing:-0.01em}
+dl{margin:24px 0 0;display:grid;gap:16px;font-size:14px;grid-template-columns:1fr 1fr}
+.phone dl{grid-template-columns:1fr}
+dt{color:var(--muted-foreground)} dd{margin:0} dd.m{font-weight:500} dd.mu{color:var(--muted-foreground)}
+a{color:inherit} .lnk{text-decoration:none} .lnk:hover{text-decoration:underline} .pri{color:var(--primary)}
+.notes{margin:24px 0 0;border-top:1px solid var(--border);padding-top:16px;font-size:14px;white-space:pre-line}
+/* buttonVariants({variant:"outline"}) default size: h-8 gap-1.5 px-2.5 text-sm */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 10px;border-radius:var(--radius);border:1px solid var(--border);background:var(--background);color:var(--foreground);font-size:14px;font-weight:500;text-decoration:none;white-space:nowrap;outline:none}
+.btn:hover{background:var(--muted)}
+.btn:focus-visible{border-color:var(--ring);box-shadow:0 0 0 3px oklch(0.55 0.09 172 / .5)}
+.btn svg{width:16px;height:16px;flex:none}
+.slotA{margin-top:16px}
+.slotB{margin-top:12px}
+.hidden{display:none!important}
+/* annotations: not part of the app */
+.note{max-width:760px;margin:12px auto 0;padding:8px 12px;border:1px dashed #999;border-radius:8px;font-size:13px;color:#333;background:#fff}
+.phone + .note, .viewport.phone ~ .note{max-width:375px}
+.plain{font-family:ui-monospace,Menlo,monospace;font-size:14px;background:#fff;border:1px solid var(--border);padding:16px;border-radius:8px}
+/* switcher */
+#sw{position:fixed;left:0;right:0;bottom:0;background:#1c1c1c;color:#fff;padding:8px 12px;font-size:13px;display:grid;gap:6px;z-index:10}
+#sw .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#sw .lab{width:68px;color:#cfcfcf}
+#sw button{min-height:28px;min-width:28px;padding:2px 10px;border-radius:6px;border:1px solid #888;background:#1c1c1c;color:#fff;font:inherit;cursor:pointer}
+#sw button[aria-pressed=true]{background:#fff;color:#111;border-color:#fff;font-weight:600}
+#sw button:focus-visible{outline:3px solid #ffd24d;outline-offset:2px}
+.tip{color:#cfcfcf;margin-left:8px}
+</style>
+</head>
+<body>
+<main class="stage"><div id="vp" class="viewport"></div></main>
+<div id="annot" class="note" style="display:none"></div>
+
+<div id="sw" role="region" aria-label="Mockup controls">
+  <div class="row"><span class="lab">Placement</span>
+    <button data-k="opt" data-v="A" aria-pressed="true">A: under title</button>
+    <button data-k="opt" data-v="B" aria-pressed="false">B: in When block</button></div>
+  <div class="row"><span class="lab">Screen</span>
+    <button data-k="scr" data-v="upcoming" aria-pressed="true">Upcoming</button>
+    <button data-k="scr" data-v="past" aria-pressed="false">Past</button>
+    <button data-k="scr" data-v="cancelled" aria-pressed="false">Cancelled</button>
+    <button data-k="scr" data-v="long" aria-pressed="false">Long Arabic title</button>
+    <button data-k="scr" data-v="tba" aria-pressed="false">Speaker TBA</button>
+    <button data-k="scr" data-v="notfound" aria-pressed="false">File: not found</button></div>
+  <div class="row"><span class="lab">Width</span>
+    <button data-k="vw" data-v="phone" aria-pressed="false">iPhone 375</button>
+    <button data-k="vw" data-v="desktop" aria-pressed="true">Desktop</button>
+    <span class="tip">Click the button to see the download step. Tab to it for the focus ring.</span></div>
+</div>
+
+<script>
+const ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><path d="M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M3 10h18"/><path d="M16 19h6"/><path d="M19 16v6"/></svg>';
+const btn=(cls)=>`<div class="${cls}"><a class="btn" href="#" id="add">${ICON}Add to calendar</a></div>`;
+const S={opt:"A",scr:"upcoming",vw:"desktop"};
+const talks={
+  upcoming:{title:"Tafsir of Surah Al-Kahf, part 3",day:"Thursday, July 15, 2027",time:"6:30 PM – 7:45 PM",hijri:"Hijri date",file:"talk-2027-07-15.ics",kind:"Lecture",lang:"English",speaker:"Shaykh Yusuf Ali",topic:"Surah Al-Kahf",series:"Friday Tafsir",notes:"Bring a mushaf.\nLight refreshments after Isha."},
+  past:{title:"Fiqh of Zakat",day:"Thursday, October 15, 2026",time:"7:00 PM – 8:15 PM",hijri:"Hijri date",file:"talk-2026-10-15.ics",kind:"Lecture",lang:"English",speaker:"Dr. Amina Rahman",topic:"Zakat",series:null,notes:""},
+  cancelled:{title:"Seerah night",day:"Thursday, December 17, 2026",time:"7:00 PM – 8:15 PM",hijri:"Hijri date",kind:"Lecture",lang:"English",speaker:"Shaykh Yusuf Ali",topic:"Seerah",series:null,notes:"",cancelled:true},
+  long:{title:"تفسير سورة الكهف، الجزء الأول والثاني: دروس في الصبر والعلم والإيمان",day:"Thursday, July 15, 2027",time:"6:30 PM – 7:45 PM",hijri:"Hijri date",file:"talk-2027-07-15.ics",kind:"Lecture",lang:"Arabic",speaker:"Shaykh Yusuf Ali",topic:"Surah Al-Kahf",series:"Friday Tafsir",notes:"Line one of the notes, with commas; and a semicolon.\nLine two.",ar:true},
+  tba:{title:"Community iftar and Q&A",day:"Saturday, March 6, 2027",time:"5:30 PM – 7:00 PM",hijri:"Hijri date",file:"talk-2027-03-06.ics",kind:"Event",lang:"",speaker:null,topic:null,series:null,notes:""}
+};
+function page(t){
+  const A=S.opt==="A", cta=!t.cancelled;
+  return `<article>
+  <span class="bar"></span>
+  <div class="badges"><span class="badge b-sec">${t.kind}</span>${t.cancelled?'<span class="badge b-des">Cancelled</span>':''}${t.lang?`<span class="badge b-out">${t.lang}</span>`:''}</div>
+  <h1 class="heading ${t.ar?'arabic':''}" ${t.ar?'dir="rtl" lang="ar"':''}>${t.title}</h1>
+  ${cta&&A?btn("slotA"):""}
+  <dl>
+    <div><dt>When</dt><dd class="m">${t.day}</dd><dd>${t.time}</dd><dd class="mu">${t.hijri}</dd>${cta&&!A?btn("slotB"):""}</div>
+    <div><dt>Where</dt><dd class="m"><a class="lnk" href="#">Masjid An-Noor</a></dd><dd>1 Main St, Springfield</dd></div>
+    <div><dt>Speaker</dt><dd class="m">${t.speaker?`<a class="lnk" href="#">${t.speaker}</a>`:"To be announced"}</dd></div>
+    ${t.topic?`<div><dt>Topic</dt><dd class="m">${t.topic}</dd>${t.series?`<dd><a class="lnk pri" href="#">Part of ${t.series}</a></dd>`:""}</div>`:""}
+  </dl>
+  ${t.notes?`<p class="notes">${t.notes}</p>`:""}
+</article>`;
+}
+function render(){
+  const vp=document.getElementById("vp"), an=document.getElementById("annot");
+  vp.className="viewport"+(S.vw==="phone"?" phone":"");
+  an.style.display="none"; an.style.maxWidth=S.vw==="phone"?"375px":"760px";
+  if(S.scr==="notfound"){
+    vp.innerHTML=`<div class="plain">HTTP 404<br>Talk not found.</div>`;
+    an.style.display="block";
+    an.textContent="Plain-text reply from /talks/<id>/event.ics for a draft, cancelled, unknown or not-allowed talk. Not a styled page. A signed-out visitor is sent to the existing sign-in page instead (not redrawn here).";
+    return;
+  }
+  vp.innerHTML=page(talks[S.scr]);
+  if(talks[S.scr].cancelled){an.style.display="block";an.textContent="Cancelled talk: no Add to calendar control (R1.4). Draft talks already show the app's not-found page.";}
+  const a=document.getElementById("add");
+  if(a)a.addEventListener("click",ev=>{ev.preventDefault();an.style.display="block";
+    an.textContent="Simulated: the browser downloads "+talks[S.scr].file+" and this page stays open. On iPhone Safari the system Add to Calendar sheet should appear (device check, not drawn).";});
+}
+document.querySelectorAll("#sw button").forEach(b=>b.addEventListener("click",()=>{
+  S[b.dataset.k]=b.dataset.v;
+  document.querySelectorAll(`#sw button[data-k=${b.dataset.k}]`).forEach(x=>x.setAttribute("aria-pressed",String(x===b)));
+  render();
+}));
+render();
+</script>
+</body>
+</html>

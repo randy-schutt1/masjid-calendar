@@ -1,4 +1,4 @@
-Scanning dir /Users/randyschutt/projects/apps/masjid-calendar/.claude/worktrees/add-talk-to-calendar
+Scanning dir /Users/randyschutt/.codex/worktrees/masjid-calendar-directions
 Starting filesystem walk for root: /
-Scanned /Users/randyschutt/projects/apps/masjid-calendar/.claude/worktrees/add-talk-to-calendar/package-lock.json file and found 682 packages
-End status: 53 dirs visited, 200 inodes visited, 1 Extract calls, 104.327042ms elapsed, 104.327ms wall time
+Scanned /Users/randyschutt/.codex/worktrees/masjid-calendar-directions/package-lock.json file and found 683 packages
+End status: 63 dirs visited, 235 inodes visited, 1 Extract calls, 93.750541ms elapsed, 93.751ms wall time

@@ -1,0 +1,16 @@
+
+> masjid-calendar@0.2.1 test:update
+> node e2e/update.mjs
+
+PASS  first visit shows the app on the published build  — e2e-one-1797035479700
+PASS  nothing of the app is kept on the device
+PASS  brought to the front with nothing new: no reload
+PASS  a new build is published while the app is open: nothing changes by itself
+PASS  brought to the front: the new build takes over  — e2e-two-1797035479700
+PASS  it reloaded once and is not blank
+PASS  brought to the front again: no second reload
+PASS  with something typed into a form: no reload
+PASS  once the form is left: the new build takes over  — e2e-three-1797035479700
+PASS  and the page is not blank
+
+All checks passed

@@ -1,0 +1,11 @@
+▲ Next.js 16.4.6 (Turbopack)
+- Local:         http://localhost:4936
+- Network:       http://192.168.4.36:4936
+- Environments: .env.local
+✓ Ready in 1070ms
+✓ Running next.config.ts took 139ms
+- Cache Components enabled
+- Partial Prefetching enabled
+
+ GET /login 200 in 2.6s (next.js: 1481ms, proxy.ts: 63ms, application-code: 1025ms)
+[?25h

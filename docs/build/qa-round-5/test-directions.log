@@ -1,0 +1,34 @@
+
+> masjid-calendar@0.2.1 test:directions
+> node e2e/talk-directions-run.mjs
+
+preparing base 3bcfe10 (3bcfe10)…
+Preparing worktree (detached HEAD 3bcfe10)
+building candidate…
+building base…
+started candidate PID 97351 on 4931
+started base PID 97355 on 4935
+Fixture relay PID 97362 listening on 127.0.0.1:4937
+Build directions-green-1797035290719 on http://localhost:4931
+Build directions-base-1797035290719 on http://localhost:4935
+PASS AC-R1-1 Shows the one Directions link under Where for both roles and states
+PASS AC-R1-2 Omits Directions for no masjid and missing, empty and whitespace-only streets
+PASS AC-R2-1 Opens the real Apple Maps web directions view in both desktop browsers
+PASS AC-R2-2 Opens the identical encoded destination for all four browser profiles
+PASS AC-R3-1 Protects denied and unavailable talks
+PASS AC-R3-2 Shares only the destination after user activation
+PASS ED-1 Handles a delayed, offline and repeated handoff without app retention
+PASS ED-2 Preserves all 175 street characters with location denied in both time zones
+PASS SEC-1 Keeps warm page data and row reads scoped to invited viewers
+PASS SEC-2 Renders stored punctuation literally and sends only one destination
+PASS SEC-3 Matches base response security and keeps identities out of referrer and app logs
+PASS SEC-5 Keeps service and fixture values out of served client artifacts and signed-out replies
+PASS A11Y-1 Exposes a link name, logical keyboard order, Enter, and a 320 px tap target
+PERF-1 Chromium 159.0.8154.6 on arm64, 24 GiB RAM (150 MiB free)
+PERF-1 desktop, unthrottled: p75 LCP 80 ms, INP 16 ms, CLS 0
+PERF-1 390×844, 4× CPU, 150 ms, 1.6 Mbit/s down, 750 kbit/s up: p75 LCP 920 ms, INP 24 ms, CLS 0
+PASS PERF-1 Measures talk-page LCP, INP, and CLS on five cold loads per profile
+Directions browser checks: 14 passed, 0 failed, 0 unavailable
+stopped PID 97351
+stopped PID 97355
+test:directions exit 0

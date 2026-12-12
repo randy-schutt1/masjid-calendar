@@ -1,50 +1,27 @@
-# Accessibility tests
+# Accessibility
 
-Standard: **WCAG 2.2, Level AA**, as given in the `web-accessibility` skill (version 2.0) and its WCAG 2.2 quick reference. Owner decision 2 adds a stricter phone rule: under 640 px width, the control is at least 44 px tall. Where the `web-design-guidelines` skill (1.1.0) conflicts with a requirement, the requirement wins. For example, it asks for Title Case, but the text is fixed as `Add to calendar`.
+Use WCAG 2.2 Level AA and the `web-accessibility` skill (version 2.0). The `web-design-guidelines` skill supplies Vercel Web Interface Guidelines (skill version 1.1.0, snapshot `434b7f9`) for visible focus, link semantics, touch and reduced motion. WCAG thresholds follow the W3C Recommendation, read 2026-12-10. [WCAG 2.2](https://www.w3.org/TR/WCAG22/), [Vercel Web Interface Guidelines snapshot](https://github.com/vercel-labs/web-interface-guidelines/blob/434b7f91364665f2f733b310ec54809bf8f37937/command.md).
 
-**Screens:** the confirmed talk page (where the control is), and the cancelled talk page (where it must be absent, checked in AC-R1-1).
+## A11Y-1 — Link semantics, keyboard and narrow-screen tap
 
-**Where each criterion is covered:**
+R1.1, R1.2, R1.3, R3.1, non-functional accessibility · e2e · P0 · Anyone with the repo.
 
-| WCAG criterion | Test |
-|---|---|
-| 4.1.2 Name, Role, Value; 2.5.3 Label in Name | AC-R1-1 |
-| 2.1.1 Keyboard; 2.1.2 No Keyboard Trap; 2.5.2 Pointer Cancellation | AC-R1-2 |
-| 1.4.3 Contrast; 1.4.11 Non-text Contrast; 2.4.7 Focus Visible; 2.4.11 Focus Not Obscured; 2.5.8 Target Size | A11Y-1 |
-| 1.4.10 Reflow; 1.4.4 Resize Text | A11Y-2 |
+- **Criteria.** 1.3.1 Info and Relationships, 1.3.2 Meaningful Sequence, 2.1.1 Keyboard, 2.1.2 No Keyboard Trap, 2.4.3 Focus Order, 2.4.4 Link Purpose (In Context), 2.4.11 Focus Not Obscured (Minimum), 2.5.3 Label in Name, 2.5.8 Target Size (Minimum), 4.1.2 Name, Role, Value.
+- **Preconditions.** Standard talk, authorized session, interceptable provider navigation in Chromium, desktop Chromium and desktop WebKit on the test Mac, and a 320 CSS px wide mobile profile in each engine. Also prepare an addressless talk and the denied sessions from AC-R3-1. Owner decision 3: macOS hands an ordinary click or Enter on a `maps.apple.com` link in WebKit to the Maps app, so WebKit sends no browser request.
+- **Steps.** Inspect the accessibility tree for Where, its content order, and Directions, and read the link's URL. On Chromium Tab to the link, Tab past it and back, then press Enter. In WebKit, use Option+Tab for links, or use Safari's setting to highlight each item with Tab; move past the link and back, then press Enter. Scroll and repeat with the link near the viewport edge. On each mobile profile measure the hit area and tap Directions once. Check that the absent and denied states expose no Directions entry or stray focus stop.
+- **Expected.**
+  - The accessibility tree has one link with name “Directions” after the address in Where. Keyboard focus enters and leaves it in reading order in both engines, and its target is never fully covered when focused.
+  - In both engines the link's URL before the query is exactly `https://maps.apple.com/directions`, with exactly one query parameter, `destination`, that decodes to `350 5th Ave, New York` as R2.4 defines, and no fragment.
+  - **Chromium.** Enter produces exactly one navigation to that URL. At 320 CSS px one touch produces exactly one navigation to the same URL.
+  - **WebKit.** Enter activates the focused link exactly once: the browser's own link activation proceeds and is not cancelled by the page, the talk page starts zero navigations or requests to any other URL, and zero page errors are raised. At 320 CSS px one touch activates the same link with the same evidence. Whether a request to Apple Maps leaves WebKit is not asserted; the Maps app handoff and the browser fallback are [MAN-1](manual-device.md#man-1--iphone-apple-maps-and-safari-fallback).
+  - The hit area is at least 24 by 24 CSS px, or meets the WCAG spacing exception under which a 24 CSS px diameter circle centered on an undersized target overlaps no other target or such circle.
+  - The absent and denied states have zero Directions entries in the accessibility tree and tab order.
 
-**Not tested separately:**
-- 4.1.3 Status Messages: decision 6 rules out extra UI, so no status message appears.
-- 1.4.12 Text Spacing: implied by A11Y-2.
-- 2.2.2 Pause, Stop, Hide: A11Y-1 checks that no animation runs on the control.
+## A11Y-2 — Focus appearance, readable layout, motion and screen reader speech
 
-**Preconditions for both tests:** P-LOCAL ([README](README.md#how-the-plan-is-run)), signed in as O, on T-JUL's page. If the app offers more than one colour scheme, run the colour checks in each.
+R1.3, non-functional accessibility · manual · P1 · Anyone with the repo and desktop VoiceOver or NVDA.
 
-### A11Y-1 Size, contrast and focus at desktop and phone widths
-- **WCAG:** 2.5.8 (AA), 1.4.3 (AA), 1.4.11 (AA), 2.4.7 (AA), 2.4.11 (AA); owner decision 2
-- **Covers:** R1 accessibility, decision 2 · **Type:** e2e · **Priority:** P0 · **Runner:** anyone with the repo
-- **Steps:** At 1280×800 (Chromium) and at 375×812 (WebKit, iPhone profile):
-  1. Measure the control's clickable box.
-  2. Read the text colour and the effective background at rest, on hover (desktop) and on focus.
-  3. Measure the contrast of the control's text and its icon (if it has one) against the control's background. Text is measured under 1.4.3, and the icon under 1.4.11, which the `web-accessibility` skill words as "UI components have 3:1 contrast". The outline border is not measured: the visible label identifies the control, so the border is not needed to identify it.
-  4. Screenshot the control unfocused and focused, and measure the focus indicator against the colour next to it.
-  5. Scroll so the control is at the top edge, then the bottom edge, of the viewport, and Tab to it each time.
-  - Keyboard in the WebKit run: reach the control in steps 4 and 5 with Option+Tab instead of Tab, because Safari's default Tab key reaches only form fields unless "Press Tab to highlight each item" is on. The Chromium run uses plain Tab.
-- **Expected:**
-  - Step 1: at 1280 wide, at least 24 × 24 CSS px. At 375 wide, at least 44 CSS px tall and at least 24 CSS px wide.
-  - Step 2: text contrast is at least 4.5:1 in each state. If the text is large (at least 18 px, or at least 14 px bold), at least 3:1.
-  - Step 3: the text against the control's background is at least 4.5:1, or at least 3:1 if large (1.4.3). The icon against the control's background is at least 3:1 (1.4.11). If there is no icon, the icon value is not applicable.
-  - Step 4: the screenshots differ in the control's area, and the indicator has at least 3:1 contrast.
-  - Step 5: part of the control is visible each time, not covered by a sticky header, footer or the onboarding tour.
-  - Throughout: 0 animations are running on the control after load, after hover, and 1 second after activation.
-
-### A11Y-2 Reflow at 320 px and text at 200 %
-- **WCAG:** 1.4.10 Reflow (AA), 1.4.4 Resize Text (AA)
-- **Covers:** R1 accessibility · **Type:** e2e · **Priority:** P1 · **Runner:** anyone with the repo
-- **Steps:**
-  1. Set the viewport to 320×640.
-  2. Separately, at 1280×800, set the page zoom to 200 %.
-- **Expected:** In both:
-  - The whole control and its full text `Add to calendar` are visible, with no clipping or ellipsis.
-  - No horizontal scrolling is needed to reach it.
-  - Activating it gives 1 `.ics` download.
+- **Criteria.** 1.4.1 Use of Color, 1.4.3 Contrast (Minimum), 1.4.4 Resize Text, 1.4.10 Reflow, 1.4.11 Non-text Contrast, 2.4.7 Focus Visible, and 4.1.2 Name, Role, Value. Use the Vercel reduced-motion check for any new motion.
+- **Preconditions.** Standard and ED-2 long-address talks, authorized local account, desktop browser with contrast inspection and a screen reader.
+- **Steps.** Before hovering, compare the link’s text style and color to the existing talk page’s text style and link color. Inspect the link and its focus indicator with a contrast tool. Zoom to 200%, then inspect the Where area at a 320 CSS px viewport. Switch focus into and out of Directions at both sizes in default and any app-supported alternate color schemes. Enable OS reduced motion and repeat. Read Where with the screen reader and use its link navigation to find Directions.
+- **Expected.** Normal link text has at least 4.5:1 contrast and large link text has at least 3:1 under WCAG's large-text definition. The keyboard focus indicator is visible and has at least 3:1 contrast where color identifies the focused state. Directions uses the existing talk page’s text style and link color. An underline is visible before hover. Both addresses and the full control remain available at 200% and at 320 CSS px without horizontal scrolling within Where. Reduced-motion mode presents zero nonessential Directions animations. Speech identifies “Directions” as a link and Where gives its location context.

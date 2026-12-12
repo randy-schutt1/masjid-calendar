@@ -1,6 +1,43 @@
 # Handoff
 
-Written 2026-12-10, at the release of 0.2.0 ("Add to calendar" on a talk). This file ships inside the release PR, so it was written before the merge. The live-check results are posted as a comment on that PR.
+## 0.3.0: talk directions, released 2026-12-11
+
+**Released as 0.3.0** from `feat/talk-directions` (base `3bcfe10`); merging to `main` deploys production. Live before the release: build `dpl_51qwhgJWPUNrjwYsh7ENFFY8hrY4` (0.2.1). The live result (new build, `update-live.mjs`) is posted as a comment on the release PR, because this file ships inside it. Requirements: `docs/build/requirements.md`. Plan: `docs/plans/2026-12-10-talk-directions.md`.
+
+### Built
+- A "Directions" link under Where on the talk page. Only one source file changed: `src/app/talks/[id]/page.tsx`.
+  - URL built from the masjid's trimmed street and city: `https://maps.apple.com/directions?destination=<street, city>`, encoded once with `encodeURIComponent`; city dropped if empty (`page.tsx:31-35`).
+  - No street (no masjid, empty or whitespace-only) means no link (`page.tsx:33-35`, `:65`).
+  - Plain `<a>`, `rel="noreferrer"`, same tab, at least 44 px tall and wide, underlined, focus outline (`page.tsx:65-75`).
+- No migration, no new env vars, no new dependencies, nothing stored.
+- Tests: `e2e/talk-directions.mjs` (new, browser, Chromium and WebKit, 4 profiles). It reads `TALK_DIRECTIONS_URL`, `TALK_DIRECTIONS_BASE_URL`, `TALK_DIRECTIONS_RELAY_PORT`, `TALK_DIRECTIONS_LOG`, `TALK_DIRECTIONS_BASE_LOG`, `TALK_DIRECTIONS_BUILD`, `TALK_DIRECTIONS_BASE_BUILD` (`:39-44`, `:490-491`); run it with `npm run test:directions` (14 checks; builds candidate and base).
+
+### Decisions
+- Owner decision 1: no Android physical-device check.
+- Owner decision 2: one Apple Maps link on every platform; no device detection, no Google Maps.
+- Owner decision 3 (test-plan amendment, `docs/test-plan/AMENDMENTS.md`): WebKit tests check the link URL and that click/Enter activate it, because macOS hands `maps.apple.com` links to the Maps app. Chromium also checks the navigation. The real handoff is MAN-1.
+
+### Checked (QA round 4, `docs/build/qa-report.md`)
+- PASS 18, FAIL 0, NOT RUN 3, NEEDS DEVICE 1, of 22. Security review: PASS, no findings (`docs/build/security-report.md`).
+- `typecheck`, `lint`, `npm test` (34), `test:update` (10/10), `test:ics` (176/176) passed in QA.
+- Non-blocking, already on base: the sign-in page's mobile Lighthouse LCP is over 2500 ms (4811 ms here, 4223 ms on base). Not caused by this change.
+- Pre-existing, left alone: the displayed address line still joins the untrimmed saved values.
+
+### Open items (the owner's)
+1. **MAN-1, iPhone.** iOS 18.4+, Safari, the live site, a test sign-in. Open a talk at `350 5th Ave, New York`, tap Directions once: Maps opens in directions mode with the destination filled. Repeat where Maps is unavailable: Apple Maps website, same destination. Steps: `docs/test-plan/manual-device.md`.
+2. **A11Y-2, screen reader.** VoiceOver says "Directions, link"; check 200% zoom and reduced motion (`docs/test-plan/accessibility.md`).
+3. Not checked on the live site: the talk page itself (needs sign-in), so the live Directions link was not seen.
+
+### Next action
+Owner: run MAN-1 and A11Y-2 on the live site and report.
+
+---
+
+## Earlier: 0.2.0 release ("Add to calendar") (written 2026-12-10)
+
+The sections below are from the 0.2.0 release and were not re-checked in this build. `CHANGELOG.md` shows 0.2.1 (dependency fix) was released after it; the "next session" prompt below predates that. Its MAN-1 to MAN-3 are device checks for Add to calendar, not for Directions.
+
+This file ships inside the release PR, so it was written before the merge. The live-check results are posted as a comment on that PR.
 
 ## Where it stands
 - **Release**: 0.2.0, branch `feat/add-talk-to-calendar`, squash-merged to `main`; merging deploys production through Vercel's Git integration. Before it, production served build `dpl_Hks6B2A8w8ABra8wW9Dd9xatZRNj` (0.1.0).
@@ -16,12 +53,12 @@ Written 2026-12-10, at the release of 0.2.0 ("Add to calendar" on a talk). This 
 - **Not checked**: the three device checks below.
 
 ## External blockers
-All three need the owner's devices or sign-ins. Source of truth: `docs/test-plan/manual-device.md`. Use files downloaded from the live site, not the localhost ones in `docs/build/qa-files/` (`T-JUL.ics`, `T-JAN.ics`, `T-SPECIAL.ics`, made-up data). Create a calendar named `QA test` first (Apple, on iCloud; and Google), import only into it, and delete it at the end. Note the calendar and subscription counts before starting.
+All three need the owner's devices or sign-ins. Source of truth: the 0.2.0 test plan, now at `docs/archive/2026-12-10-add-talk-to-calendar/test-plan/manual-device.md` (the live `docs/test-plan/` is for Directions). Use files downloaded from the live site, not the localhost ones in the archived `qa-files/` (`T-JUL.ics`, `T-JAN.ics`, `T-SPECIAL.ics`, made-up data). Create a calendar named `QA test` first (Apple, on iCloud; and Google), import only into it, and delete it at the end. Note the calendar and subscription counts before starting.
 
 Expected times (New York / Los Angeles): T-JUL Thu 15 Jul 2027 7:00-8:30 PM / 4:00-5:30 PM; T-JAN Thu 14 Jan 2027 same times; T-SPECIAL Thu 21 Jan 2027 same times.
 T-SPECIAL title: `Tafsir of Surat al-Kahf; verses 1–10, part 2, with Q&A, notes, and discussion — دروس من سورة الكهف — عبد الله بن يوسف`; location `Masjid Al-Huda; East Campus, 45 Oak Ave, Suite 2, Riverton`; notes lines `Line one`, `Line two; with, punctuation`, `Backslash \ here`, `Arabic: بسم الله الرحمن الرحيم`. No visible `\n`, `\,` or `\;`, no boxes or `?` for Arabic.
 
-1. **MAN-1 iPhone**, blocked by device test. iPhone on New York time, Calendar Time Zone Override off, Safari signed in to the live site.
+1. **MAN-1 iPhone (Add to calendar)**, blocked by device test. iPhone on New York time, Calendar Time Zone Override off, Safari signed in to the live site.
    Do: open a real confirmed upcoming talk, tap `Add to calendar`; the system sheet must list exactly 1 event titled `<talk title> — <speaker full name>` with the page's date and times; Cancel leaves Safari on the talk page. A cancelled talk (if any) has no button. AirDrop the 3 files, add each to `QA test`, open each. Then Settings, General, Date & Time, turn off Set Automatically, choose Los Angeles, check the 3 events, set back to automatic.
    Expect: New York and Los Angeles times above; calendar count unchanged; `QA test` has exactly 3 events.
    Then the next session checks: owner's report of pass or the failing step.

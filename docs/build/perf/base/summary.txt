@@ -1,0 +1,5 @@
+perf: http://127.0.0.1:4935/talks/00000000-0000-4000-8000-000000000000 · 2026-12-11 19:10 · Lighthouse 13.8.0 · mobile
+FAIL     LCP 4223 ms (budget 2500 ms, median of 3)
+PASS     CLS 0.016 (budget 0.1, median of 3)
+PASS     TBT 89 ms (budget 200 ms, median of 3)
+INFO     performance score 86 (lab; TBT stands in for INP)
