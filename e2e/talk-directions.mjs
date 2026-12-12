@@ -1,4 +1,4 @@
-// Run with node e2e/talk-directions.mjs from the candidate checkout.
+// Run with `npm run test:directions` (e2e/talk-directions-run.mjs builds and serves both apps), or by hand with node e2e/talk-directions.mjs from the candidate checkout.
 // Build/start candidate and base Next production servers with distinct BUILD_ID
 // values and NEXT_PUBLIC_SUPABASE_URL pointing to the same loopback relay port.
 // Keep .env.local unchanged; this runner uses it to reach the real local service.
