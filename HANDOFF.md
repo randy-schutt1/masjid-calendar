@@ -1,8 +1,8 @@
 # Handoff
 
-## Build in progress: talk directions (2026-12-11)
+## 0.3.0: talk directions, released 2026-12-11
 
-**Branch** `feat/talk-directions` (base `3bcfe10`, head `1a37424`). **Not released.** Release waits for the owner's go-ahead. No version bump yet; release-engineer does that. Requirements: `docs/build/requirements.md`. Plan: `docs/plans/2026-12-10-talk-directions.md`.
+**Released as 0.3.0** from `feat/talk-directions` (base `3bcfe10`); merging to `main` deploys production. Live before the release: build `dpl_51qwhgJWPUNrjwYsh7ENFFY8hrY4` (0.2.1). The live result (new build, `update-live.mjs`) is posted as a comment on the release PR, because this file ships inside it. Requirements: `docs/build/requirements.md`. Plan: `docs/plans/2026-12-10-talk-directions.md`.
 
 ### Built
 - A "Directions" link under Where on the talk page. Only one source file changed: `src/app/talks/[id]/page.tsx`.
@@ -10,7 +10,7 @@
   - No street (no masjid, empty or whitespace-only) means no link (`page.tsx:33-35`, `:65`).
   - Plain `<a>`, `rel="noreferrer"`, same tab, at least 44 px tall and wide, underlined, focus outline (`page.tsx:65-75`).
 - No migration, no new env vars, no new dependencies, nothing stored.
-- Tests: `e2e/talk-directions.mjs` (new, browser, Chromium and WebKit, 4 profiles). It reads `TALK_DIRECTIONS_URL`, `TALK_DIRECTIONS_BASE_URL`, `TALK_DIRECTIONS_RELAY_PORT`, `TALK_DIRECTIONS_LOG`, `TALK_DIRECTIONS_BASE_LOG`, `TALK_DIRECTIONS_BUILD`, `TALK_DIRECTIONS_BASE_BUILD` (`:39-44`, `:490-491`); there is no `npm` script for it yet (unverified whether QA's runner script is committed).
+- Tests: `e2e/talk-directions.mjs` (new, browser, Chromium and WebKit, 4 profiles). It reads `TALK_DIRECTIONS_URL`, `TALK_DIRECTIONS_BASE_URL`, `TALK_DIRECTIONS_RELAY_PORT`, `TALK_DIRECTIONS_LOG`, `TALK_DIRECTIONS_BASE_LOG`, `TALK_DIRECTIONS_BUILD`, `TALK_DIRECTIONS_BASE_BUILD` (`:39-44`, `:490-491`); run it with `npm run test:directions` (14 checks; builds candidate and base).
 
 ### Decisions
 - Owner decision 1: no Android physical-device check.
@@ -23,14 +23,13 @@
 - Non-blocking, already on base: the sign-in page's mobile Lighthouse LCP is over 2500 ms (4811 ms here, 4223 ms on base). Not caused by this change.
 - Pre-existing, left alone: the displayed address line still joins the untrimmed saved values.
 
-### Open items
-1. **MAN-1, iPhone (needs the owner's device).** iOS 18.4+, Safari, an approved HTTPS build with a test sign-in. Open a talk at `350 5th Ave, New York`, tap Directions once: Maps opens in directions mode with the destination filled. Repeat where Maps is unavailable or iOS leaves the link in Safari: Apple Maps website, same destination. Steps: `docs/test-plan/manual-device.md`. This is a different check from the older MAN-1 below.
-2. **A11Y-2, screen reader (needs a person).** VoiceOver says "Directions, link"; check 200% zoom and reduced motion (`docs/test-plan/accessibility.md`).
-3. **REL-4, REL-5**: release bookkeeping and live freshness check, run by release-engineer at release.
-4. **Release**: waiting for the owner's go-ahead.
+### Open items (the owner's)
+1. **MAN-1, iPhone.** iOS 18.4+, Safari, the live site, a test sign-in. Open a talk at `350 5th Ave, New York`, tap Directions once: Maps opens in directions mode with the destination filled. Repeat where Maps is unavailable: Apple Maps website, same destination. Steps: `docs/test-plan/manual-device.md`.
+2. **A11Y-2, screen reader.** VoiceOver says "Directions, link"; check 200% zoom and reduced motion (`docs/test-plan/accessibility.md`).
+3. Not checked on the live site: the talk page itself (needs sign-in), so the live Directions link was not seen.
 
 ### Next action
-Owner: run MAN-1 and A11Y-2, then say go for release.
+Owner: run MAN-1 and A11Y-2 on the live site and report.
 
 ---
 
