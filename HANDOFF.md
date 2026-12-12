@@ -2,7 +2,14 @@
 
 ## 0.3.0: talk directions, released 2026-12-11
 
-**Released as 0.3.0** from `feat/talk-directions` (base `3bcfe10`); merging to `main` deploys production. Live before the release: build `dpl_51qwhgJWPUNrjwYsh7ENFFY8hrY4` (0.2.1). The live result (new build, `update-live.mjs`) is posted as a comment on the release PR, because this file ships inside it. Requirements: `docs/build/requirements.md`. Plan: `docs/plans/2026-12-10-talk-directions.md`.
+**Released as 0.3.0** from `feat/talk-directions` (base `3bcfe10`); merging to `main` deploys production. Pull request #10, merge `32bcbbc`.
+
+**Live result (checked 2026-12-11, after the merge):**
+- `/version.json`: `dpl_51qwhgJWPUNrjwYsh7ENFFY8hrY4` (0.2.1) before; `dpl_9jsQWeEe6m9sV47Z9eTeyGDCQ3Qm` after the merge; `dpl_7RPVyNpjnXD48z33jDJJGRy5jToy` after `update-live.mjs`'s own extra deployment.
+- `node e2e/update-live.mjs` passed. A signed-out visit to a talk URL answers 307 to `/login`.
+- REL-4 and REL-5 pass.
+- GitHub Actions did not run; only the two Vercel checks exist, and both passed. QA round 5 and the local release gate were the gate.
+- Release gate: `test:ics` 175/176. SEC-7 (lockfile identical to `origin/main`) fails on the version bump's two lines, which REL-3 exempts. The same thing happened in 0.2.0. Requirements: `docs/build/requirements.md`. Plan: `docs/plans/2026-12-10-talk-directions.md`.
 
 ### Built
 - A "Directions" link under Where on the talk page. Only one source file changed: `src/app/talks/[id]/page.tsx`.
@@ -17,8 +24,8 @@
 - Owner decision 2: one Apple Maps link on every platform; no device detection, no Google Maps.
 - Owner decision 3 (test-plan amendment, `docs/test-plan/AMENDMENTS.md`): WebKit tests check the link URL and that click/Enter activate it, because macOS hands `maps.apple.com` links to the Maps app. Chromium also checks the navigation. The real handoff is MAN-1.
 
-### Checked (QA round 4, `docs/build/qa-report.md`)
-- PASS 18, FAIL 0, NOT RUN 3, NEEDS DEVICE 1, of 22. Security review: PASS, no findings (`docs/build/security-report.md`).
+### Checked (QA rounds 4 and 5, `docs/build/qa-report.md`)
+- PASS 18, FAIL 0, NOT RUN 3, NEEDS DEVICE 1, of 22, in both rounds. Round 5 re-ran the plan with the committed `npm run test:directions` (14/14). Security review: PASS, no findings (`docs/build/security-report.md`).
 - `typecheck`, `lint`, `npm test` (34), `test:update` (10/10), `test:ics` (176/176) passed in QA.
 - Non-blocking, already on base: the sign-in page's mobile Lighthouse LCP is over 2500 ms (4811 ms here, 4223 ms on base). Not caused by this change.
 - Pre-existing, left alone: the displayed address line still joins the untrimmed saved values.
