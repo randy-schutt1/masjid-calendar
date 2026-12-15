@@ -198,6 +198,18 @@ export async function getSlots(client?: Client): Promise<(RecurringSlot & { masj
   return data as (RecurringSlot & { masjid: Pick<Masjid, "id" | "name" | "color"> | null })[];
 }
 
+/** Any linked event reserves its occurrence, including drafts and cancellations. */
+export async function getSlotReservations(from: IsoDate, to: IsoDate) {
+  const { data, error } = await (await viewer())
+    .from("events")
+    .select("slot_id, slot_date")
+    .not("slot_id", "is", null)
+    .gte("slot_date", from)
+    .lte("slot_date", to);
+  if (error) throw new Error(`Could not load slot reservations: ${error.message}`);
+  return data ?? [];
+}
+
 export async function getObservanceData(client?: Client) {
   const [{ data: observances }, { data: adjustments }] = await Promise.all([
     (await viewer(client)).from("islamic_observances").select("*").order("sort_order"),
