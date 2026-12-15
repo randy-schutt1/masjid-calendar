@@ -1,17 +1,22 @@
 import { connection } from "next/server";
 import Link from "next/link";
 import { Suspense } from "react";
-import { EventsByDay } from "@/components/event-card";
+import { EventCard } from "@/components/event-card";
 import { FilterBar } from "@/components/filter-bar";
 import { ListSkeleton, PageHeader } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
-import { getEvents, getMasjids, getObservances, getSpeakers, type TalkEvent } from "@/lib/data";
+import { getEvents, getMasjids, getObservances, getSlotReservations, getSlots, getSpeakers, type Masjid, type TalkEvent } from "@/lib/data";
 import { HIJRI_MONTHS, observancesOn, toHijri } from "@/lib/hijri";
 import { one, uuidParam, type SearchParams } from "@/lib/params";
+import { openOccurrences, type SlotOccurrence } from "@/lib/recurrence";
 import { addDays, addMonths, dateInZone, formatDate, formatTime, partsOf, startOfMonth, startOfWeek, todayInZone } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Calendar" };
+
+type CalendarItem =
+  | { id: string; at: number; type: "talk"; event: TalkEvent }
+  | { id: string; at: number; type: "open"; slot: SlotOccurrence; masjid: Masjid };
 
 export default function CalendarPage({ searchParams }: PageProps<"/calendar">) {
   return (
@@ -32,19 +37,39 @@ async function Month({ searchParams }: { searchParams: SearchParams }) {
   const gridEnd = addDays(startOfWeek(addDays(nextMonth, -1)), 6);
   const masjid = uuidParam(sp.masjid);
   const speaker = uuidParam(sp.speaker);
+  const openFrom = gridStart > today ? gridStart : today;
+  const showOpenSlots = !speaker && openFrom <= gridEnd;
 
-  const [events, occurrences, masjids, speakers] = await Promise.all([
+  const [events, occurrences, masjids, speakers, slots, reservations] = await Promise.all([
     getEvents({ from: gridStart, to: gridEnd, masjid, speaker }),
     getObservances(gridStart, gridEnd),
     getMasjids(),
     getSpeakers(),
+    showOpenSlots ? getSlots() : [],
+    showOpenSlots ? getSlotReservations(openFrom, gridEnd) : [],
   ]);
 
-  const byDay = new Map<string, TalkEvent[]>();
+  const byDay = new Map<string, CalendarItem[]>();
+  const addItem = (date: string, item: CalendarItem) => {
+    const items = byDay.get(date);
+    if (items) items.push(item);
+    else byDay.set(date, [item]);
+  };
   for (const e of events) {
-    const d = dateInZone(new Date(e.starts_at));
-    byDay.set(d, [...(byDay.get(d) ?? []), e]);
+    const start = new Date(e.starts_at);
+    addItem(dateInZone(start), { id: e.id, at: start.getTime(), type: "talk", event: e });
   }
+  if (showOpenSlots) {
+    const visibleMasjids = new Map(masjids.filter((m) => !masjid || m.id === masjid).map((m) => [m.id, m]));
+    const eligibleSlots = slots.filter((s) => visibleMasjids.has(s.masjid_id));
+    for (const slot of openOccurrences(eligibleSlots, [...reservations, ...events], openFrom, gridEnd)) {
+      const location = visibleMasjids.get(slot.slot.masjid_id);
+      if (location) {
+        addItem(slot.date, { id: `${slot.slot.id}:${slot.date}`, at: slot.startsAt.getTime(), type: "open", slot, masjid: location });
+      }
+    }
+  }
+  for (const items of byDay.values()) items.sort((a, b) => a.at - b.at);
   const days: string[] = [];
   for (let d = gridStart; d <= gridEnd; d = addDays(d, 1)) days.push(d);
 
@@ -63,10 +88,7 @@ async function Month({ searchParams }: { searchParams: SearchParams }) {
     hFirst.m === hLast.m
       ? `${HIJRI_MONTHS[hFirst.m - 1]} ${hFirst.y}`
       : `${HIJRI_MONTHS[hFirst.m - 1]} – ${HIJRI_MONTHS[hLast.m - 1]} ${hLast.y} AH`;
-  const monthEvents = events.filter((e) => {
-    const d = dateInZone(new Date(e.starts_at));
-    return d >= first && d < nextMonth;
-  });
+  const agendaDays = days.filter((d) => d >= first && d < nextMonth && byDay.has(d));
 
   return (
     <div>
@@ -111,6 +133,9 @@ async function Month({ searchParams }: { searchParams: SearchParams }) {
             const h = toHijri(d);
             const obs = observancesOn(d, occurrences);
             const list = byDay.get(d) ?? [];
+            const talks = list.filter((item) => item.type === "talk");
+            const visibleTalks = talks.slice(0, 4);
+            const visibleItems = list.filter((item) => item.type === "open" || visibleTalks.includes(item));
             return (
               <div
                 key={d}
@@ -139,24 +164,12 @@ async function Month({ searchParams }: { searchParams: SearchParams }) {
                   </p>
                 ))}
                 <ul className="space-y-0.5">
-                  {list.slice(0, 4).map((e) => (
-                    <li key={e.id}>
-                      <Link
-                        href={`/talks/${e.id}`}
-                        className="block rounded border-l-2 px-1 py-0.5 hover:bg-muted"
-                        style={{ borderColor: e.masjid?.color }}
-                        title={`${formatTime(e.starts_at)} ${e.title} — ${e.speaker?.full_name ?? "speaker TBA"}, ${e.masjid?.name ?? ""}`}
-                      >
-                        <span className="flex items-center gap-1">
-                          <span className="tabular-nums text-muted-foreground">{formatTime(e.starts_at).replace(":00", "")}</span>
-                          <span className="truncate font-semibold">{e.speaker?.full_name ?? "TBA"}</span>
-                        </span>
-                        <span className="block truncate text-muted-foreground">{e.title}</span>
-                        {e.masjid && <span className="block wrap-anywhere font-medium leading-tight">{e.masjid.name}</span>}
-                      </Link>
+                  {visibleItems.map((item) => (
+                    <li key={item.id}>
+                      {item.type === "open" ? <OpenSlotCard slot={item.slot} masjid={item.masjid} /> : <TalkChip event={item.event} />}
                     </li>
                   ))}
-                  {list.length > 4 && <li className="px-1 text-muted-foreground">+{list.length - 4} more</li>}
+                  {talks.length > 4 && <li className="px-1 text-muted-foreground">+{talks.length - 4} more</li>}
                 </ul>
               </div>
             );
@@ -173,7 +186,24 @@ async function Month({ searchParams }: { searchParams: SearchParams }) {
               {o.name} · {formatDate(o.start, { month: "short", day: "numeric" })}
             </p>
           ))}
-        <EventsByDay events={monthEvents} empty={<p className="text-muted-foreground">No talks this month.</p>} />
+        {agendaDays.length === 0 ? (
+          <p className="text-muted-foreground">No talks this month.</p>
+        ) : (
+          <div className="space-y-6">
+            {agendaDays.map((day) => (
+              <section key={day} className="space-y-2">
+                <h2 className="sticky top-0 z-10 -mx-1 bg-background/95 px-1 py-1 text-sm font-semibold tracking-wide text-muted-foreground uppercase backdrop-blur">
+                  {formatDate(day)}
+                </h2>
+                <div className="space-y-2">
+                  {byDay.get(day)?.map((item) => item.type === "open"
+                    ? <OpenSlotCard key={item.id} slot={item.slot} masjid={item.masjid} />
+                    : <EventCard key={item.id} event={item.event} />)}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
       </div>
 
       {masjids.length > 0 && (
@@ -186,6 +216,38 @@ async function Month({ searchParams }: { searchParams: SearchParams }) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function TalkChip({ event }: { event: TalkEvent }) {
+  const time = formatTime(event.starts_at);
+  return (
+    <Link
+      href={`/talks/${event.id}`}
+      className="block rounded border-l-2 px-1 py-0.5 hover:bg-muted"
+      style={{ borderColor: event.masjid?.color }}
+      title={`${time} ${event.title} — ${event.speaker?.full_name ?? "speaker TBA"}, ${event.masjid?.name ?? ""}`}
+    >
+      <span className="flex items-center gap-1">
+        <span className="tabular-nums text-muted-foreground">{time.replace(":00", "")}</span>
+        <span className="truncate font-semibold">{event.speaker?.full_name ?? "TBA"}</span>
+      </span>
+      <span className="block truncate text-muted-foreground">{event.title}</span>
+      {event.masjid && <span className="block wrap-anywhere font-medium leading-tight">{event.masjid.name}</span>}
+    </Link>
+  );
+}
+
+function OpenSlotCard({ slot, masjid }: { slot: SlotOccurrence; masjid: Masjid }) {
+  return (
+    <div className="rounded-lg border border-dashed border-open-slot-border bg-open-slot p-3 text-sm text-open-slot-foreground sm:rounded sm:px-1 sm:py-0.5 sm:text-xs">
+      <p className="flex flex-wrap items-baseline gap-x-2">
+        <span className="font-semibold">Open slot</span>
+        <span className="tabular-nums">{formatTime(slot.startsAt)}</span>
+      </p>
+      <p className="wrap-anywhere leading-tight">{slot.slot.label}</p>
+      <p className="mt-0.5 wrap-anywhere font-medium leading-tight">{masjid.name}</p>
     </div>
   );
 }
