@@ -255,6 +255,7 @@ export function ScheduleBoard({
           <span className="my-0.5 inline-block rounded-full border border-dashed px-2 py-0.5 text-[11px] text-muted-foreground">No speaker</span>
         )}
         <p className="truncate leading-tight">{e.title}</p>
+        {e.masjid && <p className="mt-0.5 wrap-anywhere text-[11px] leading-tight text-muted-foreground">{e.masjid.name}</p>}
       </div>
     );
   }
@@ -266,16 +267,18 @@ export function ScheduleBoard({
         key={key}
         data-slot={key}
         {...target(`slot:${key}`, (x) => x.kind !== "talk", () => dropOnSlot(s))}
+        title={s.masjidName || undefined}
         className={cn(
-          "rounded-md border border-dashed border-gold bg-gold-soft/60 p-1 text-accent-foreground",
+          "rounded-md border border-dashed border-open-slot-border bg-open-slot p-1 text-open-slot-foreground",
           over === `slot:${key}` && "ring-2 ring-primary",
           busy === key && pending && "animate-pulse",
         )}
         style={{ borderLeftColor: s.color, borderLeftStyle: "solid", borderLeftWidth: 3 }}
       >
-        <span className="tabular-nums opacity-80">{formatTime(s.startsAt)}</span>
+        <span className="tabular-nums">{formatTime(s.startsAt)}</span>
         <p className="truncate font-medium leading-tight">{s.label}</p>
-        <p className="text-[10px] opacity-80">Open — drop a name</p>
+        {s.masjidName && <p className="mt-0.5 wrap-anywhere text-[11px] leading-tight">{s.masjidName}</p>}
+        <p className="text-[10px] font-semibold">Open — drop a name</p>
       </div>
     );
   }
@@ -292,7 +295,7 @@ export function ScheduleBoard({
             {formatDate(d)}
             {d === today && <span className="ms-2 rounded bg-primary px-1.5 py-0.5 text-[10px] text-primary-foreground">Today</span>}
           </h2>
-          <ul className="divide-y rounded-xl border bg-card">
+          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {byDay.get(d)!.map((item) => {
               if (item.type === "talk") {
                 const e = item.event;
@@ -330,14 +333,14 @@ export function ScheduleBoard({
               const s = item.slot;
               const key = s.slotId + s.date;
               return (
-                <li key={key} data-slot={key} className={cn("grid gap-2 bg-gold-soft/40 p-3 sm:grid-cols-[5rem_1fr_14rem_auto] sm:items-center", busy === key && pending && "opacity-60")}>
+                <li key={key} data-slot={key} className={cn("grid gap-2 bg-open-slot p-3 text-open-slot-foreground sm:grid-cols-[5rem_1fr_14rem_auto] sm:items-center", busy === key && pending && "opacity-60")}>
                   <span className="text-sm font-semibold tabular-nums">{formatTime(s.startsAt)}</span>
                   <span className="min-w-0">
-                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1.5 text-xs">
                       <span className="size-2 rounded-full" style={{ background: s.color }} />
                       {s.masjidName} · recurring slot
                     </span>
-                    <span className="block font-medium">{s.label} <span className="text-xs font-normal text-accent-foreground">— open</span></span>
+                    <span className="block font-medium">{s.label} <span className="text-xs font-semibold">— Open</span></span>
                   </span>
                   <select
                     aria-label={`Speaker for ${s.label} on ${s.date}`}
