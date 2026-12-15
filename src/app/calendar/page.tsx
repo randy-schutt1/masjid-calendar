@@ -152,6 +152,7 @@ async function Month({ searchParams }: { searchParams: SearchParams }) {
                           <span className="truncate font-semibold">{e.speaker?.full_name ?? "TBA"}</span>
                         </span>
                         <span className="block truncate text-muted-foreground">{e.title}</span>
+                        {e.masjid && <span className="block wrap-anywhere font-medium leading-tight">{e.masjid.name}</span>}
                       </Link>
                     </li>
                   ))}
