@@ -1,0 +1,195 @@
+// Proof that a booking waits for the masjid's yes. Builds nothing: run
+// `npm run build` first. Serves the build on 4951 with a stand-in for the email
+// service on 4952, against the *local* Supabase from .env.local, and removes
+// what it made. Run: npm run test:confirm
+import { spawn } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { createClient } from "@supabase/supabase-js";
+import { chromium, devices } from "playwright";
+import { signedInCookies } from "./sign-in.mjs";
+
+const PORT = 4951, url = `http://localhost:${PORT}`, SECRET = "e2e-secret-" + randomUUID();
+const cookies = await signedInCookies(url); // also loads .env.local and refuses a non-local database
+const { NEXT_PUBLIC_SUPABASE_URL: sb, NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey, SUPABASE_SERVICE_ROLE_KEY: service } = process.env;
+const opts = { db: { schema: "masjid_calendar" }, auth: { persistSession: false } };
+const db = createClient(sb, service, opts), anon = createClient(sb, anonKey, opts);
+const must = async (q) => { const { data, error } = await q; if (error) throw new Error(error.message); return data; };
+
+let failed = 0, n = 0;
+const check = (name, ok, detail = "") => { n++; if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : ` ${typeof detail === "string" ? detail : JSON.stringify(detail)}`}`); };
+const until = async (fn, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await new Promise((r) => setTimeout(r, 100)); } };
+
+const mails = [];
+const mailServer = createServer((req, res) => {
+  let body = ""; req.on("data", (c) => (body += c)).on("end", () => { mails.push(JSON.parse(body)); res.end("{}"); });
+}).listen(4952);
+const mailTo = (to, subject) => until(() => mails.find((m) => m.to[0] === to && m.subject.startsWith(subject)));
+
+const oldConfig = await must(db.from("notify_config").select("*").maybeSingle());
+await must(db.from("notify_config").upsert({ id: true, secret_sha256: createHash("sha256").update(SECRET).digest("hex") }));
+const app = spawn("npx", ["next", "start", "-p", String(PORT)], {
+  env: { ...process.env, PORT: String(PORT), RESEND_API_URL: "http://localhost:4952", RESEND_API_KEY: "x", EMAIL_FROM: "Cal <c@cal.test>", CRON_SECRET: SECRET }, stdio: ["ignore", "ignore", "inherit"], detached: true,
+});
+const run = randomUUID().slice(0, 6), contact = `contact-${run}@masjid.test`, speakerMail = `speaker-${run}@masjid.test`, stranger = `stranger-${run}@masjid.test`;
+let masjid, other, speaker, browser, strangerId;
+try {
+  if (!(await until(() => fetch(url + "/version.json").then((r) => r.ok, () => false), 20000))) throw new Error("the app did not start");
+  [masjid, other] = await must(db.from("masjids").insert([{ name: `Masjid E2E ${run}`, contact_name: "Br. Test", contact_phone: "555-0100" }, { name: `Other E2E ${run}` }]).select());
+  speaker = await must(db.from("speakers").insert({ full_name: `Speaker ${run}`, email: speakerMail }).select().single());
+  await must(db.from("recurring_slots").insert({ masjid_id: masjid.id, label: `Jumuah ${run}`, weekday: 5, start_time: "13:15", duration_min: 45, starts_on: "2026-01-01" }).select().single());
+  const event = (id) => must(db.from("events").select("*").eq("id", id).single());
+
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+  const desk = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await desk.addCookies(cookies);
+  await desk.addInitScript(() => localStorage.setItem("masjid-calendar:tour:organizer:v1", "done"));
+  const page = await desk.newPage();
+  const errors = []; page.on("pageerror", (e) => errors.push(e.message));
+  const phone = await browser.newContext({ ...devices["iPhone 15"], defaultBrowserType: undefined });
+  const mob = await phone.newPage(); mob.on("pageerror", (e) => errors.push(e.message));
+  const shot = (p, name) => process.env.SHOTS && p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true });
+
+  // Organizer saves the contact's email.
+  await page.goto(url + "/admin/confirmations");
+  const row = page.locator("li", { hasText: masjid.name });
+  await row.getByLabel("Contact’s email").fill(contact.toUpperCase());
+  await row.getByRole("button", { name: "Save" }).click();
+  const link = await until(async () => { const l = await must(db.from("masjid_links").select("*").eq("masjid_id", masjid.id).single()); return l.email && l; });
+  check("contact email is saved", link?.email === contact, link);
+  await shot(page, "confirmations");
+
+  // Booking an open slot holds it and asks.
+  const month = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 7);
+  await page.goto(`${url}/admin/talks?view=list&month=${month}&masjid=${masjid.id}`);
+  await page.locator("[data-slot]").first().locator("select").selectOption(speaker.id);
+  let held = await until(async () => (await must(db.from("events").select("*").eq("masjid_id", masjid.id)))[0]);
+  check("a filled slot is on hold, not confirmed", held?.status === "held", held);
+  await page.getByText("is on hold for").first().waitFor();
+  const ask = await mailTo(contact, "Is ");
+  check("the contact is asked by email", !!ask);
+  check("organizers are told", !!(await mailTo("e2e-organizer@masjid.test", `On hold: Speaker ${run}`)));
+  check("the speaker is told", !!(await mailTo(speakerMail, "On hold")));
+  check("only the contact gets the private link", mails.every((m) => m.to[0] === contact || !JSON.stringify(m).includes(link.token)));
+  await page.goto(url + "/admin");
+  check("dashboard lists it as waiting", await page.locator(`[data-waiting="${held.id}"]`).waitFor().then(() => true, () => false));
+  await shot(page, "dashboard");
+
+  // The contact answers from a phone, signed out.
+  const path = new URL(ask.text.match(/https?:\S+\/reply\/\S+/)[0]).pathname;
+  await mob.goto(url + path); await mob.waitForLoadState("networkidle");
+  await shot(mob, "reply");
+  await mob.locator(`[data-booking="${held.id}"]`).getByRole("button", { name: "Confirm" }).click();
+  check("Confirm settles it", !!(await until(async () => (await event(held.id)).status === "confirmed")));
+  check("the speaker hears it is confirmed", !!(await mailTo(speakerMail, "Confirmed")));
+
+  // Moving a confirmed talk asks again; the old page's answer does not count.
+  await page.goto(`${url}/admin/talks/${held.id}`);
+  await page.waitForLoadState("networkidle");
+  const newDate = new Date(Date.parse(held.slot_date) + 864e5).toISOString().slice(0, 10);
+  await page.locator("#t-date").fill(newDate);
+  check("a new date switches the form to Ask the masjid", await page.locator('input[name="status"][value="held"]').isChecked());
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await until(async () => (await event(held.id)).status === "held");
+  check("a late answer about the old date is refused", (await must(anon.rpc("reply_to_booking", { p_token: link.token, p_event: held.id, p_starts_at: held.starts_at }))) === "changed");
+  held = await event(held.id);
+
+  // Already have someone.
+  await mob.reload(); await mob.waitForLoadState("networkidle");
+  const card = mob.locator(`[data-booking="${held.id}"]`);
+  await card.getByRole("button", { name: "We already have someone" }).click();
+  await mob.getByLabel("Who is speaking that day?").fill("Br. Outside");
+  await shot(mob, "taken");
+  await card.getByRole("button", { name: "Save" }).click();
+  await until(async () => (await event(held.id)).outside_speaker);
+  const taken = await event(held.id);
+  check("the masjid's own speaker takes the date", taken.outside_speaker === "Br. Outside" && taken.speaker_id === null && taken.status === "confirmed", taken);
+  check("the organizers are told who has it", !!(await mailTo("e2e-organizer@masjid.test", "Not available")));
+  check("our speaker is told too", !!(await mailTo(speakerMail, "Not available")));
+
+  // The masjid fills a date first.
+  await mob.reload(); await mob.waitForLoadState("networkidle");
+  const firstOpen = await mob.locator("#own-slot option").nth(1).getAttribute("value");
+  await mob.locator("#own-slot").selectOption(firstOpen);
+  await mob.locator("#own-name").fill("Shaykh Visitor");
+  await mob.getByRole("button", { name: "Add booking" }).click();
+  await mob.getByText("That date is now closed").waitFor();
+  check("a filled date leaves the open list", (await mob.locator(`#own-slot option[value="${firstOpen}"]`).count()) === 0);
+  const day = firstOpen.split("|")[1];
+  await mob.locator("#own-slot").selectOption("other");
+  await mob.locator("#own-date").fill(day); await mob.locator("#own-start").fill("13:30"); await mob.locator("#own-end").fill("14:00");
+  await mob.locator("#own-name").fill("Clash");
+  await mob.getByRole("button", { name: "Add booking" }).click();
+  check("an overlapping date is refused", await mob.getByText("already a booking at that time").waitFor().then(() => true, () => false));
+  await page.goto(`${url}/calendar?month=${day.slice(0, 7)}&masjid=${masjid.id}`);
+  check("the calendar shows the masjid's own speaker", await page.getByText("Shaykh Visitor").first().waitFor({ state: "attached" }).then(() => true, () => false));
+
+  // Filling a slot where the masjid already has a talk now warns.
+  const slotDate = (await page.goto(`${url}/admin/talks?view=list&month=${month}&masjid=${masjid.id}`), await page.waitForLoadState("networkidle"), await page.locator("[data-slot]").last().getAttribute("data-slot")).slice(36);
+  await must(db.from("events").insert({ masjid_id: masjid.id, title: "Funeral", starts_at: `${slotDate}T17:00:00Z`, ends_at: `${slotDate}T20:00:00Z`, status: "confirmed" }));
+  await page.locator("[data-slot]").last().locator("select").selectOption(speaker.id);
+  check("filling a slot warns about another talk there", await page.getByText("already has “Funeral” then").waitFor().then(() => true, () => false));
+
+  // Reminders.
+  const open = await until(async () => (await must(db.from("events").select("id").eq("masjid_id", masjid.id).eq("status", "held")))[0]);
+  const cron = (h) => fetch(url + "/api/cron/reminders", { headers: h, redirect: "manual" });
+  check("the daily job refuses strangers", (await cron({})).status === 401);
+  const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
+  const age = (v) => must(db.from("booking_requests").update(v).eq("event_id", open.id).is("answer", null).select());
+  const count = (s) => mails.filter((m) => m.subject.startsWith(s) && m.subject.includes(masjid.name)).length;
+  await cron({ authorization: `Bearer ${SECRET}` });
+  check("nothing is sent on the first day", count("Reminder") === 0 && count("Please call") === 0);
+  for (const expected of [1, 2]) { await age({ last_asked_at: ago(49) }); await cron({ authorization: `Bearer ${SECRET}` }); check(`reminder ${expected}`, count("Reminder") === expected, count("Reminder")); }
+  await age({ last_asked_at: ago(49) });
+  await cron({ authorization: `Bearer ${SECRET}` }); await cron({ authorization: `Bearer ${SECRET}` });
+  const organizers = (await must(db.from("organizers").select("user_id"))).length;
+  check("then organizers are told to call, once", count("Reminder") === 2 && count("Please call") === organizers, [count("Reminder"), count("Please call")]);
+
+  // An organizer can take the yes by phone.
+  await page.goto(url + "/admin");
+  await page.locator(`[data-waiting="${open.id}"]`).getByRole("button", { name: "They said yes" }).click();
+  check("They said yes confirms it", !!(await until(async () => (await event(open.id)).status === "confirmed")));
+
+  // Who may do what.
+  const x = await must(db.from("events").insert({ masjid_id: masjid.id, speaker_id: speaker.id, title: "Guarded", starts_at: `${slotDate}T23:00:00Z`, ends_at: `${slotDate}T23:30:00Z`, status: "held" }).select().single());
+  const otherLink = await must(db.from("masjid_links").select("token").eq("masjid_id", other.id).single());
+  check("another masjid's link cannot answer", (await must(anon.rpc("reply_to_booking", { p_token: otherLink.token, p_event: x.id, p_starts_at: x.starts_at }))) === "changed" && (await event(x.id)).status === "held");
+  check("a made-up link shows nothing", (await must(anon.rpc("reply_page", { p_token: "0".repeat(64) }))) === null);
+  for (const t of ["masjid_links", "booking_requests", "outbox", "notify_config"]) { const r = await anon.from(t).select("*"); check(`signed out: no ${t}`, !!r.error || r.data.length === 0); }
+  check("the mail queue needs the secret", !!(await anon.rpc("claim_outbox", { p_secret: "wrong" })).error);
+  check("internal functions are closed", !!(await anon.rpc("tell_contact", { p_kind: "ask", p_masjid: masjid.id, p_payload: {} })).error);
+  const { data: su } = await db.auth.admin.createUser({ email: stranger, password: run + "Aa1!xyz", email_confirm: true }); strangerId = su.user.id;
+  const signedIn = createClient(sb, anonKey, opts); await signedIn.auth.signInWithPassword({ email: stranger, password: run + "Aa1!xyz" });
+  for (const t of ["masjid_links", "booking_requests", "outbox"]) { const r = await signedIn.from(t).select("*"); check(`uninvited account: no ${t}`, !!r.error || r.data.length === 0); }
+  const spoof = await fetch(url + "/calendar", { headers: { "x-reply-page": "1" }, redirect: "manual" });
+  check("the page header cannot be faked past sign-in", spoof.status === 307, spoof.status);
+  await mob.goto(`${url}/reply/${"0".repeat(64)}`);
+  check("a dead link says so", await mob.getByText("This link no longer works").waitFor().then(() => true, () => false));
+
+  // Held talks stay out of subscribed calendars.
+  const { data: org } = await db.from("organizers").select("user_id").eq("email", "e2e-organizer@masjid.test").single();
+  await db.from("feed_tokens").upsert({ user_id: org.user_id }, { ignoreDuplicates: true });
+  const feed = await must(db.from("feed_tokens").select("token").eq("user_id", org.user_id).single());
+  const ics = await (await fetch(`${url}/api/ical?token=${feed.token}&masjid=${masjid.id}`)).text();
+  check("the feed has confirmed talks but not held ones", ics.includes("Shaykh Visitor") && !ics.includes("Guarded"));
+
+  // Tidy endings.
+  await must(db.from("events").delete().eq("id", x.id));
+  const queued = await must(db.from("outbox").select("kind").eq("masjid_id", masjid.id).eq("kind", "withdrawn"));
+  check("deleting a held talk tells the masjid", queued.length > 0);
+  check("a masjid with bookings can still be deleted", !(await db.from("masjids").delete().eq("id", masjid.id)).error);
+  check("no page errors", errors.length === 0, errors);
+} catch (e) {
+  failed++; console.error("STOPPED:", e);
+} finally {
+  await browser?.close();
+  try { process.kill(-app.pid); } catch {}
+  mailServer.close(); mailServer.closeAllConnections();
+  const ids = [masjid?.id, other?.id].filter(Boolean);
+  if (ids.length) { await db.from("masjids").delete().in("id", ids); await db.from("outbox").delete().in("masjid_id", ids); }
+  if (speaker) await db.from("speakers").delete().eq("id", speaker.id);
+  if (strangerId) await db.auth.admin.deleteUser(strangerId);
+  if (oldConfig) await db.from("notify_config").upsert(oldConfig); else await db.from("notify_config").delete().eq("id", true);
+  console.log(`${n - failed}/${n} passed`);
+  process.exit(failed ? 1 : 0);
+}

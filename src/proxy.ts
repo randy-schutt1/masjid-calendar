@@ -4,6 +4,12 @@ import { NextResponse, type NextRequest } from "next/server";
 // Keeps the organizer's Supabase session fresh and sends signed-out visitors
 // to sign in: nothing in the calendar is public. Public pages never need a session.
 export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  // A masjid contact answers from a private link, without an account. The page
+  // reads only through that link's token; the header lets ViewerGate step aside.
+  const reply = /^\/reply\/[0-9a-f]{64}$/.test(path);
+  request.headers.delete("x-reply-page");
+  if (reply) request.headers.set("x-reply-page", "1");
   let response = NextResponse.next({ request });
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     cookies: {
@@ -17,9 +23,8 @@ export async function proxy(request: NextRequest) {
   });
 
   const { data } = await supabase.auth.getClaims();
-  const path = request.nextUrl.pathname;
   // The whole calendar is private; only signing in itself is open.
-  const open = path === "/login" || path.startsWith("/auth/");
+  const open = path === "/login" || path.startsWith("/auth/") || reply;
   if (!data?.claims && !open) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
@@ -34,6 +39,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Every page. Skipped: build assets, /version.json (the freshness check must
-  // work signed out) and /api/ical (calendar apps use a private feed link).
-  matcher: ["/((?!_next/|__nextjs|favicon.ico|version.json|api/ical|.*\\.(?:png|jpg|svg|ico|webmanifest|txt)$).*)"],
+  // work signed out) and /api/ical (calendar apps use a private feed link)
+  // and /api/cron (checks its own secret).
+  matcher: ["/((?!_next/|__nextjs|favicon.ico|version.json|api/ical|api/cron/|.*\\.(?:png|jpg|svg|ico|webmanifest|txt)$).*)"],
 };

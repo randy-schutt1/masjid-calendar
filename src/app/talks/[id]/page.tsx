@@ -38,6 +38,7 @@ async function Talk({ params }: { params: Promise<{ id: string }> }) {
       <span className="mb-4 block h-1.5 w-16 rounded-full" style={{ background: e.masjid?.color }} />
       <div className="mb-2 flex flex-wrap gap-1.5">
         <Badge variant="secondary">{kindLabel(e.kind)}</Badge>
+        {e.status === "held" && <Badge variant="outline" className="border-gold bg-gold-soft text-accent-foreground">Waiting for the masjid</Badge>}
         {e.status === "cancelled" && <Badge variant="destructive">Cancelled</Badge>}
         {e.language && <Badge variant="outline">{e.language}</Badge>}
       </div>
@@ -77,7 +78,7 @@ async function Talk({ params }: { params: Promise<{ id: string }> }) {
         <div>
           <dt className="text-muted-foreground">Speaker</dt>
           <dd className="font-medium">
-            {e.speaker ? <Link href={`/speakers/${e.speaker.id}`} className="hover:underline">{[e.speaker.title, e.speaker.full_name].filter(Boolean).join(" ")}</Link> : "To be announced"}
+            {e.speaker ? <Link href={`/speakers/${e.speaker.id}`} className="hover:underline">{[e.speaker.title, e.speaker.full_name].filter(Boolean).join(" ")}</Link> : (e.outside_speaker ?? "To be announced")}
           </dd>
         </div>
         {(e.topic || e.series) && (

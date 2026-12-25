@@ -52,7 +52,7 @@ async function Edit({ params, searchParams }: { params: Promise<{ id: string }>;
     initial = {
       masjid_id: isUuid(one(sp.masjid) ?? "") ? one(sp.masjid)! : "", speaker_id: isUuid(one(sp.speaker) ?? "") ? one(sp.speaker)! : "", topic_id: "", series_id: "",
       slot_id: "", slot_date: "", title: "", kind: "lecture", language: "English", date, start: "19:00", end: "20:00",
-      status: "confirmed", notes: "",
+      status: "held", notes: "",
     };
     const slotId = one(sp.slot);
     if (slotId && isUuid(slotId)) {

@@ -31,7 +31,7 @@ type Drag =
 
 type Item = { type: "talk"; event: TalkEvent; at: string } | { type: "open"; slot: OpenSlot; at: string };
 
-const speakerName = (e: TalkEvent) => e.speaker?.full_name ?? null;
+const speakerName = (e: TalkEvent) => e.speaker?.full_name ?? e.outside_speaker ?? null;
 
 export function ScheduleBoard({
   view,
@@ -112,7 +112,7 @@ export function ScheduleBoard({
     const d = dragging;
     if (!d || d.kind === "talk") return;
     const key = slot.slotId + slot.date;
-    if (d.kind === "speaker") run(key, `${d.name} assigned to ${slot.label}`, () => fillSlot(slot.slotId, slot.date, d.speakerId));
+    if (d.kind === "speaker") run(key, `${d.name} is on hold for ${slot.label} until the masjid confirms`, () => fillSlot(slot.slotId, slot.date, d.speakerId));
     else
       run(key, `Moved ${d.name} to ${slot.label}`, async () => {
         const filled = await fillSlot(slot.slotId, slot.date, d.speakerId);
@@ -233,6 +233,7 @@ export function ScheduleBoard({
           "cursor-grab rounded-md border bg-background p-1 shadow-xs active:cursor-grabbing",
           e.status === "cancelled" && "opacity-50 line-through",
           e.status === "draft" && "border-dashed",
+          e.status === "held" && "border-dashed border-gold bg-gold-soft",
           over === `talk:${e.id}` && "ring-2 ring-primary",
           busy === e.id && pending && "animate-pulse",
         )}
@@ -243,7 +244,9 @@ export function ScheduleBoard({
           <span className="text-muted-foreground tabular-nums">{formatTime(e.starts_at)}</span>
           <Link href={`/admin/talks/${e.id}`} className="text-[10px] text-primary hover:underline" draggable={false}>edit</Link>
         </div>
-        {name ? (
+        {name && !e.speaker_id ? (
+          <span className="my-0.5 inline-block max-w-full truncate rounded-full border px-2 py-0.5 text-[11px] font-semibold">{name}</span>
+        ) : name ? (
           <span
             data-name={e.id}
             {...source({ kind: "name", eventId: e.id, speakerId: e.speaker_id!, name })}
@@ -255,6 +258,7 @@ export function ScheduleBoard({
           <span className="my-0.5 inline-block rounded-full border border-dashed px-2 py-0.5 text-[11px] text-muted-foreground">No speaker</span>
         )}
         <p className="truncate leading-tight">{e.title}</p>
+        {e.status === "held" && <p className="text-[10px] font-semibold text-accent-foreground">Waiting for the masjid</p>}
         {e.masjid && <p className="mt-0.5 wrap-anywhere text-[11px] leading-tight text-muted-foreground">{e.masjid.name}</p>}
       </div>
     );
@@ -306,7 +310,7 @@ export function ScheduleBoard({
                       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <span className="size-2 rounded-full" style={{ background: e.masjid?.color }} />
                         {e.masjid?.name} · {kindLabel(e.kind)}
-                        {e.status !== "confirmed" && <span className="font-semibold uppercase">· {e.status}</span>}
+                        {e.status !== "confirmed" && <span className="font-semibold uppercase">· {e.status === "held" ? "waiting for the masjid" : e.status}</span>}
                       </span>
                       <span className={cn("block truncate font-medium", e.status === "cancelled" && "line-through")}>{e.title}</span>
                       {e.topic && <span className="block truncate text-xs text-muted-foreground">{e.topic.title}</span>}
@@ -321,7 +325,7 @@ export function ScheduleBoard({
                       }}
                       className={cn(selectClass, "w-full", !e.speaker_id && "border-dashed text-muted-foreground")}
                     >
-                      <option value="">— No speaker —</option>
+                      <option value="">{e.outside_speaker ? `${e.outside_speaker} (booked by the masjid)` : "— No speaker —"}</option>
                       {speakers.map((s) => (
                         <option key={s.id} value={s.id}>{s.name}</option>
                       ))}
@@ -349,7 +353,7 @@ export function ScheduleBoard({
                       const id = ev.target.value;
                       if (!id) return;
                       const label = speakers.find((x) => x.id === id)?.name;
-                      run(key, `${label} assigned to ${s.label}`, () => fillSlot(s.slotId, s.date, id));
+                      run(key, `${label} is on hold for ${s.label} until the masjid confirms`, () => fillSlot(s.slotId, s.date, id));
                     }}
                     className={cn(selectClass, "w-full border-dashed")}
                   >

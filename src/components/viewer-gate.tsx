@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import { buttonVariants } from "@/components/ui/button";
 import { getSession, getSpeakerSession } from "@/lib/auth";
@@ -10,6 +11,8 @@ import { signOut } from "@/app/admin/actions";
  */
 export async function ViewerGate({ children }: { children: React.ReactNode }) {
   await connection(); // per-request: reading the session reads the clock
+  // A masjid contact's private link works whoever is signed in (set only by src/proxy.ts).
+  if ((await headers()).get("x-reply-page")) return children;
   const { email, organizer } = await getSession();
   if (!email || organizer || (await getSpeakerSession()).speaker) return children;
   return (

@@ -37,7 +37,8 @@ export async function GET(request: Request) {
   const host = url.host;
   const ics = buildCalendar(
     name,
-    events.map((e) => talkToIcal(e, url.origin)),
+    // A held date is not settled yet, so it stays out of people's calendars.
+    events.filter((e) => e.status !== "held").map((e) => talkToIcal(e, url.origin)),
     occurrences.map((o) => ({
       uid: `${o.key}-${o.hijri.y}@${host}`,
       start: o.start,

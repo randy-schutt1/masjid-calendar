@@ -60,6 +60,8 @@ export function TalkForm({
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveTalk.bind(null, id), {});
   const [v, setV] = useState(initial);
+  // Which date and masjid "Confirmed" was chosen for; the server asks the masjid again about any other.
+  const [confirmedFor, setConfirmedFor] = useState(`${initial.masjid_id}|${initial.date}`);
   const [dirty, setDirty] = useState(false);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [repeats, setRepeats] = useState<RepeatNote[]>([]);
@@ -82,6 +84,8 @@ export function TalkForm({
         const t = topics.find((x) => x.value === merged.topic_id);
         merged.title = s ? `${s.label}${t ? `: ${t.label}` : ""}` : t?.label ?? merged.title;
       }
+      // A different date or masjid has not been agreed yet.
+      if (id && old.status === "confirmed" && ((patch.date && patch.date !== initial.date) || (patch.masjid_id && patch.masjid_id !== initial.masjid_id))) merged.status = "held";
       return merged;
     });
   };
@@ -140,6 +144,7 @@ export function TalkForm({
     <form action={action} data-dirty={dirty} className="space-y-6">
       <input type="hidden" name="slot_id" value={v.slot_id} />
       <input type="hidden" name="slot_date" value={v.slot_date} />
+      <input type="hidden" name="$confirmed_for" value={confirmedFor} />
       {next && <input type="hidden" name="$next" value={next} />}
 
       <fieldset className="grid gap-4 sm:grid-cols-2">
@@ -190,12 +195,13 @@ export function TalkForm({
         <legend className="mb-2 text-sm font-semibold tracking-wide text-muted-foreground uppercase">Status</legend>
         <div className="flex flex-wrap gap-2">
           {[
-            { value: "confirmed", label: "Confirmed", hint: "Shown publicly" },
+            { value: "held", label: "Ask the masjid", hint: "On hold until they confirm" },
+            { value: "confirmed", label: "Confirmed", hint: "The masjid has said yes" },
             { value: "draft", label: "Draft", hint: "Only organizers see it" },
             { value: "cancelled", label: "Cancelled", hint: "Shown crossed out" },
           ].map((s) => (
             <label key={s.value} className={cn("cursor-pointer rounded-lg border px-3 py-2 text-sm", v.status === s.value && "border-primary bg-secondary")}>
-              <input type="radio" name="status" value={s.value} checked={v.status === s.value} onChange={() => set({ status: s.value })} className="sr-only" />
+              <input type="radio" name="status" value={s.value} checked={v.status === s.value} onChange={() => { set({ status: s.value }); if (s.value === "confirmed") setConfirmedFor(`${v.masjid_id}|${v.date}`); }} className="sr-only" />
               <span className="font-medium">{s.label}</span>
               <span className="block text-xs text-muted-foreground">{s.hint}</span>
             </label>

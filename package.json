@@ -13,6 +13,7 @@
     "test:update": "node e2e/update.mjs",
     "test:tour": "node e2e/tour.mjs",
     "test:ics": "node e2e/talk-ics.mjs",
+    "test:confirm": "node e2e/masjid-confirm.mjs",
     "test:directions": "node e2e/talk-directions-run.mjs"
   },
   "dependencies": {

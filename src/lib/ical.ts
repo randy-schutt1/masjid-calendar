@@ -67,7 +67,7 @@ function timedEventLines(e: IcalTimed, now: Date): string[] {
   return lines;
 }
 
-export type IcalTalk = Pick<TalkEvent, "id" | "title" | "starts_at" | "ends_at" | "status" | "notes" | "masjid" | "speaker" | "topic" | "series">;
+export type IcalTalk = Pick<TalkEvent, "id" | "title" | "starts_at" | "ends_at" | "status" | "notes" | "masjid" | "speaker" | "topic" | "series" | "outside_speaker">;
 
 const filled = (v: string | null | undefined): v is string => typeof v === "string" && v.trim() !== "";
 
@@ -75,11 +75,12 @@ const filled = (v: string | null | undefined): v is string => typeof v === "stri
 export function talkToIcal(e: IcalTalk, origin: string): IcalTimed {
   const location = [e.masjid?.name, e.masjid?.address, e.masjid?.city].filter(filled).join(", ");
   const description = [e.topic?.title, e.series && `Part of ${e.series.title}`, e.notes, `${origin}/talks/${e.id}`].filter(filled).join("\n");
+  const speaker = e.speaker?.full_name ?? e.outside_speaker;
   return {
     uid: `${e.id}@${new URL(origin).host}`,
     start: new Date(e.starts_at),
     end: new Date(e.ends_at),
-    summary: e.speaker ? `${e.title} — ${e.speaker.full_name}` : e.title,
+    summary: speaker ? `${e.title} — ${speaker}` : e.title,
     ...(location && { location }),
     description,
     cancelled: e.status === "cancelled",

@@ -31,6 +31,7 @@ export function EventCard({ event, editHref, showDate = false }: { event: TalkEv
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant="secondary">{kindLabel(event.kind)}</Badge>
           {event.status === "draft" && <Badge variant="outline">Draft</Badge>}
+          {event.status === "held" && <Badge variant="outline" className="border-gold bg-gold-soft text-accent-foreground">Waiting for the masjid</Badge>}
           {cancelled && <Badge variant="destructive">Cancelled</Badge>}
           {event.language && event.language !== "English" && <Badge variant="outline">{event.language}</Badge>}
         </div>
@@ -40,6 +41,8 @@ export function EventCard({ event, editHref, showDate = false }: { event: TalkEv
             <Link href={`/speakers/${event.speaker.id}`} className="font-medium text-foreground hover:underline">
               {[event.speaker.title, event.speaker.full_name].filter(Boolean).join(" ")}
             </Link>
+          ) : event.outside_speaker ? (
+            <span className="font-medium text-foreground">{event.outside_speaker}</span>
           ) : (
             <span className="italic">Speaker to be announced</span>
           )}

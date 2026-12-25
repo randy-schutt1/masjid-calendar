@@ -1,0 +1,108 @@
+// The words of each booking email. Pure, so tests can read them.
+import { dateInZone, formatDate, formatTime } from "../time";
+
+export type Mail = {
+  id: string;
+  kind: string;
+  audience: "contact" | "organizer" | "speaker";
+  to_email: string;
+  /** Only on mail to a masjid's contact: opens their page. */
+  token: string | null;
+  payload: {
+    title: string;
+    starts_at: string;
+    ends_at: string;
+    event_id: string;
+    masjid: string | null;
+    speaker: string | null;
+    was?: string;
+    taken_by?: string;
+    contact?: string;
+  };
+};
+
+const day = (iso: string) => formatDate(dateInZone(new Date(iso)), { weekday: "long", month: "long", day: "numeric" });
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+export function renderEmail(mail: Mail, origin: string, siteName: string): { subject: string; text: string; html: string } | null {
+  const p = mail.payload;
+  const when = `${day(p.starts_at)}, ${formatTime(p.starts_at)} to ${formatTime(p.ends_at)}`;
+  const date = formatDate(dateInZone(new Date(p.starts_at)), { weekday: "short", month: "short", day: "numeric" });
+  const who = p.speaker ?? "A speaker to be announced";
+  const masjid = p.masjid ?? "the masjid";
+  const talk = { label: "See the talk", url: `${origin}/talks/${p.event_id}` };
+  const dashboard = { label: "Open the dashboard", url: `${origin}/admin` };
+  const reply = { label: "Answer", url: `${origin}/reply/${mail.token}` };
+  const organizer = mail.audience === "organizer";
+
+  let subject: string, lines: string[], link: { label: string; url: string } | null;
+  switch (mail.kind) {
+    case "ask":
+    case "remind":
+      if (!mail.token) return null;
+      subject = `${mail.kind === "remind" ? "Reminder: is" : "Is"} ${date} free at ${masjid}?`;
+      lines = [
+        `${who} would like to speak at ${masjid} on ${when} (${p.title}).`,
+        ...(p.was ? [`This was planned for ${day(p.was)} and has been moved.`] : []),
+        "Please confirm the date, or tell us if you already have someone. You don’t need an account.",
+      ];
+      link = reply;
+      break;
+    case "withdrawn":
+      subject = `No longer needed: ${date} at ${masjid}`;
+      lines = [`${who} is no longer booked at ${masjid} on ${when} (${p.title}). The date is yours again.`];
+      link = mail.token ? { label: "See your dates", url: reply.url } : null;
+      break;
+    case "speaker_changed":
+      subject = `New speaker for ${date} at ${masjid}`;
+      lines = [`The speaker at ${masjid} on ${when} (${p.title}) is now: ${p.speaker ?? "to be announced"}.`];
+      link = mail.token ? { label: "See your dates", url: reply.url } : null;
+      break;
+    case "asked":
+      subject = `On hold: ${p.speaker ?? p.title}, ${date} at ${masjid}`;
+      lines = [`${who} is down for ${masjid} on ${when} (${p.title}). It is on hold until the masjid confirms.`];
+      link = organizer ? dashboard : talk;
+      break;
+    case "booked":
+      subject = `Booked: ${p.speaker ?? p.title}, ${date} at ${masjid}`;
+      lines = [`${who} is booked at ${masjid} on ${when} (${p.title}).`];
+      link = talk;
+      break;
+    case "confirmed":
+      subject = `Confirmed: ${p.speaker ?? p.title}, ${date} at ${masjid}`;
+      lines = [`The date is confirmed: ${who} at ${masjid} on ${when} (${p.title}).`];
+      link = talk;
+      break;
+    case "taken":
+      subject = `Not available: ${date} at ${masjid}`;
+      lines = [`${masjid} already has ${p.taken_by} on ${when}, so ${p.speaker ?? "our speaker"} is not booked for that date.`];
+      link = organizer ? dashboard : { label: "Open the calendar", url: `${origin}/calendar` };
+      break;
+    case "masjid_booked":
+      subject = `${masjid} filled ${date}`;
+      lines = [`${masjid} booked ${p.speaker} themselves for ${when}. The date is now closed in the calendar.`];
+      link = talk;
+      break;
+    case "no_answer":
+      subject = `Please call: no answer from ${masjid} about ${date}`;
+      lines = [
+        `${masjid} hasn’t confirmed ${who} for ${when} (${p.title}).`,
+        p.contact ? `Their contact: ${p.contact}.` : "They have no contact person or phone number saved.",
+      ];
+      link = dashboard;
+      break;
+    default:
+      return null;
+  }
+
+  const text = [...lines, ...(link ? [`${link.label}: ${link.url}`] : []), siteName].join("\n\n");
+  const html = [
+    '<div style="font-family:system-ui,sans-serif;font-size:16px;line-height:1.5;max-width:34rem">',
+    ...lines.map((l) => `<p>${esc(l)}</p>`),
+    link
+      ? `<p><a href="${esc(link.url)}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#1f5f55;color:#ffffff;text-decoration:none">${esc(link.label)}</a></p>`
+      : "",
+    `<p style="color:#666666;font-size:13px">${esc(siteName)}</p></div>`,
+  ].join("");
+  return { subject: subject.replace(/[\r\n]+/g, " "), text, html };
+}

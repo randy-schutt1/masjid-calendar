@@ -12,6 +12,7 @@ export function AdminNav({ isAdmin }: { isAdmin: boolean }) {
     { href: "/admin/slots", label: "Recurring slots" },
     { href: "/admin/series", label: "Series" },
     { href: "/admin/masjids", label: "Masjids" },
+    { href: "/admin/confirmations", label: "Confirmations" },
     { href: "/admin/speakers", label: "Speakers" },
     { href: "/admin/availability", label: "Availability" },
     { href: "/admin/topics", label: "Topics" },
