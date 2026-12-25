@@ -4,7 +4,8 @@ import { dateInZone, formatDate, formatTime } from "../time";
 export type Mail = {
   id: string;
   kind: string;
-  audience: "contact" | "organizer" | "speaker";
+  /** contact: confirms for the masjid. person: only hears its news, and may have no sign-in. */
+  audience: "contact" | "person" | "organizer" | "speaker";
   to_email: string;
   /** Only on mail to a masjid's contact: opens their page. */
   token: string | null;
@@ -50,7 +51,7 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
       break;
     case "withdrawn":
       subject = `No longer needed: ${date} at ${masjid}`;
-      lines = [`${who} is no longer booked at ${masjid} on ${when} (${p.title}). The date is yours again.`];
+      lines = [`${who} is no longer booked at ${masjid} on ${when} (${p.title}). The date is open again.`];
       link = mail.token ? { label: "See your dates", url: reply.url } : null;
       break;
     case "speaker_changed":
@@ -94,6 +95,9 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
     default:
       return null;
   }
+
+  // The pages behind these links need a sign-in, which a masjid's people may not have.
+  if (mail.audience === "person") link = null;
 
   const text = [...lines, ...(link ? [`${link.label}: ${link.url}`] : []), siteName].join("\n\n");
   const html = [

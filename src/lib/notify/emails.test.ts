@@ -19,6 +19,10 @@ describe("booking emails", () => {
       for (const kind of ["asked", "booked", "confirmed", "taken", "masjid_booked", "no_answer"])
         expect(render({ kind, audience, token: null })!.html).not.toContain("/reply/");
   });
+  it("sends a masjid's people no link they would have to sign in for", () => {
+    for (const kind of ["asked", "booked", "confirmed", "taken", "masjid_booked", "no_answer", "withdrawn"])
+      expect(render({ kind, audience: "person", token: null })!.html).not.toContain("https://");
+  });
   it("won't ask without a link to answer from", () => expect(render({ token: null })).toBeNull());
   it("says who the masjid has instead", () => expect(render({ kind: "taken", audience: "organizer", token: null }, { taken_by: "Br. Bilal" })!.text).toContain("already has Br. Bilal"));
   it("escapes names", () => expect(render({}, { speaker: '<img src=x onerror="a">' })!.html).not.toContain("<img"));

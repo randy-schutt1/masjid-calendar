@@ -102,7 +102,7 @@ async function Overview() {
       contact: [e.masjid.contact_name, e.masjid.contact_phone].filter(Boolean).join(", "),
       asked: last_asked_at
         ? `${reminders ? "Last reminded" : "Asked"} ${formatDate(dateInZone(new Date(last_asked_at)), { month: "short", day: "numeric" })}`
-        : "Not asked by email: no contact email saved",
+        : "Not asked by email: nobody there is set to confirm",
       url: e.masjid.link ? `${siteOrigin()}/reply/${e.masjid.link.token}` : null,
     }));
 

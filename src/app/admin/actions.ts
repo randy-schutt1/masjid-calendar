@@ -286,16 +286,42 @@ export async function confirmByHand(eventId: string): Promise<QuickResult> {
   return { ok: true };
 }
 
-export async function saveContactEmail(masjidId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+const personSchema = z.object({
+  name: z.string().trim().min(1, "Enter a name").max(100),
+  email: z.string().trim().toLowerCase().pipe(z.email("Enter an email address").max(200)),
+  confirms: z.string().optional().transform((v) => v === "on"),
+});
+
+/** Adds someone who hears about a masjid's bookings, and may confirm them. */
+export async function addMasjidPerson(masjidId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const { supabase } = await requireOrganizer();
-  const email = z.union([z.literal(""), z.email("Enter an email address").max(200)]).safeParse(String(formData.get("email") ?? "").trim().toLowerCase());
   if (!z.guid().safeParse(masjidId).success) return { error: "Unknown masjid." };
-  if (!email.success) return { error: "Enter an email address." };
-  const { error } = await supabase.from("masjid_links").update({ email: email.data || null }).eq("masjid_id", masjidId);
-  if (error) return { error: error.message };
+  const parsed = personSchema.safeParse(formObject(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { error } = await supabase.from("masjid_people").insert({ masjid_id: masjidId, ...parsed.data });
+  if (error) return { error: error.code === "23505" ? "That address is already on this masjid’s list." : error.message };
   after(deliverNotifications);
   revalidatePath("/admin/confirmations");
-  return { ok: true, message: "Saved." };
+  return { ok: true, message: `${parsed.data.name} added.` };
+}
+
+export async function setPersonConfirms(personId: string, confirms: boolean): Promise<QuickResult> {
+  const { supabase } = await requireOrganizer();
+  if (!z.guid().safeParse(personId).success || typeof confirms !== "boolean") return { ok: false, error: "Unknown person." };
+  const { error } = await supabase.from("masjid_people").update({ confirms }).eq("id", personId);
+  if (error) return { ok: false, error: error.message };
+  after(deliverNotifications);
+  revalidatePath("/admin/confirmations");
+  return { ok: true };
+}
+
+export async function removeMasjidPerson(personId: string): Promise<QuickResult> {
+  const { supabase } = await requireOrganizer();
+  if (!z.guid().safeParse(personId).success) return { ok: false, error: "Unknown person." };
+  const { error } = await supabase.from("masjid_people").delete().eq("id", personId);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/admin/confirmations");
+  return { ok: true };
 }
 
 /** A new link; the old one stops working. */

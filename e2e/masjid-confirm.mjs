@@ -32,7 +32,7 @@ const app = spawn("npx", ["next", "start", "-p", String(PORT)], {
   env: { ...process.env, PORT: String(PORT), RESEND_API_URL: "http://localhost:4952", RESEND_API_KEY: "x", EMAIL_FROM: "Cal <c@cal.test>", CRON_SECRET: SECRET }, stdio: ["ignore", "ignore", "inherit"], detached: true,
 });
 const run = randomUUID().slice(0, 6), contact = `contact-${run}@masjid.test`, speakerMail = `speaker-${run}@masjid.test`, stranger = `stranger-${run}@masjid.test`;
-let masjid, other, speaker, browser, strangerId;
+let masjid, other, speaker, browser, strangerId, adminId;
 try {
   if (!(await until(() => fetch(url + "/version.json").then((r) => r.ok, () => false), 20000))) throw new Error("the app did not start");
   [masjid, other] = await must(db.from("masjids").insert([{ name: `Masjid E2E ${run}`, contact_name: "Br. Test", contact_phone: "555-0100" }, { name: `Other E2E ${run}` }]).select());
@@ -50,13 +50,23 @@ try {
   const mob = await phone.newPage(); mob.on("pageerror", (e) => errors.push(e.message));
   const shot = (p, name) => process.env.SHOTS && p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true });
 
-  // Organizer saves the contact's email.
-  await page.goto(url + "/admin/confirmations");
-  const row = page.locator("li", { hasText: masjid.name });
-  await row.getByLabel("Contact’s email").fill(contact.toUpperCase());
-  await row.getByRole("button", { name: "Save" }).click();
-  const link = await until(async () => { const l = await must(db.from("masjid_links").select("*").eq("masjid_id", masjid.id).single()); return l.email && l; });
-  check("contact email is saved", link?.email === contact, link);
+  // An organizer lists the masjid's people.
+  const watcher = `watcher-${run}@masjid.test`, elsewhere = `elsewhere-${run}@masjid.test`, admin = `admin-${run}@masjid.test`;
+  await must(db.from("masjid_people").insert({ masjid_id: other.id, name: "Elsewhere", email: elsewhere }));
+  adminId = (await db.auth.admin.createUser({ email: admin, email_confirm: true })).data.user.id;
+  await must(db.from("organizers").insert({ user_id: adminId, email: admin, role: "admin" }));
+  await page.goto(url + "/admin/confirmations"); await page.waitForLoadState("networkidle");
+  const row = page.locator("[data-masjid]", { hasText: masjid.name });
+  for (const [name, email, confirms] of [["Br. Contact", contact.toUpperCase(), true], ["Br. Watcher", watcher, false]]) {
+    await row.getByLabel("Name").fill(name);
+    await row.getByLabel("Email").fill(email);
+    await row.getByLabel("Can confirm bookings").last().setChecked(confirms);
+    await row.getByRole("button", { name: "Add" }).click();
+    await row.getByText(`${name} added.`).waitFor();
+  }
+  const people = await must(db.from("masjid_people").select("email, confirms").eq("masjid_id", masjid.id).order("confirms"));
+  check("people are saved with who can confirm", people.length === 2 && people[0].email === watcher && people[1].email === contact && people[1].confirms && !people[0].confirms, people);
+  const link = await must(db.from("masjid_links").select("*").eq("masjid_id", masjid.id).single());
   await shot(page, "confirmations");
 
   // Booking an open slot holds it and asks.
@@ -68,7 +78,11 @@ try {
   await page.getByText("is on hold for").first().waitFor();
   const ask = await mailTo(contact, "Is ");
   check("the contact is asked by email", !!ask);
-  check("organizers are told", !!(await mailTo("e2e-organizer@masjid.test", `On hold: Speaker ${run}`)));
+  check("admins are told", !!(await mailTo(admin, `On hold: Speaker ${run}`)));
+  const news = await mailTo(watcher, `On hold: Speaker ${run}`);
+  check("the masjid's other people get the news, with no link", !!news && !news.text.includes("http"), news);
+  check("other masjids' people and other organizers don't", !mails.some((m) => [elsewhere, "e2e-organizer@masjid.test"].includes(m.to[0])));
+  check("whoever confirms is asked once, not also told", mails.filter((m) => m.to[0] === contact).length === 1);
   check("the speaker is told", !!(await mailTo(speakerMail, "On hold")));
   check("only the contact gets the private link", mails.every((m) => m.to[0] === contact || !JSON.stringify(m).includes(link.token)));
   await page.goto(url + "/admin");
@@ -104,7 +118,7 @@ try {
   await until(async () => (await event(held.id)).outside_speaker);
   const taken = await event(held.id);
   check("the masjid's own speaker takes the date", taken.outside_speaker === "Br. Outside" && taken.speaker_id === null && taken.status === "confirmed", taken);
-  check("the organizers are told who has it", !!(await mailTo("e2e-organizer@masjid.test", "Not available")));
+  check("the masjid's people and admins are told who has it", !!(await mailTo(admin, "Not available")) && !!(await mailTo(watcher, "Not available")));
   check("our speaker is told too", !!(await mailTo(speakerMail, "Not available")));
 
   // The masjid fills a date first.
@@ -142,8 +156,8 @@ try {
   for (const expected of [1, 2]) { await age({ last_asked_at: ago(49) }); await cron({ authorization: `Bearer ${SECRET}` }); check(`reminder ${expected}`, count("Reminder") === expected, count("Reminder")); }
   await age({ last_asked_at: ago(49) });
   await cron({ authorization: `Bearer ${SECRET}` }); await cron({ authorization: `Bearer ${SECRET}` });
-  const organizers = (await must(db.from("organizers").select("user_id"))).length;
-  check("then organizers are told to call, once", count("Reminder") === 2 && count("Please call") === organizers, [count("Reminder"), count("Please call")]);
+  const callers = (await must(db.from("organizers").select("user_id").eq("role", "admin"))).length + 1; // and the watcher
+  check("then admins and the watcher are told to call, once", count("Reminder") === 2 && count("Please call") === callers, [count("Reminder"), count("Please call")]);
 
   // An organizer can take the yes by phone.
   await page.goto(url + "/admin");
@@ -155,12 +169,12 @@ try {
   const otherLink = await must(db.from("masjid_links").select("token").eq("masjid_id", other.id).single());
   check("another masjid's link cannot answer", (await must(anon.rpc("reply_to_booking", { p_token: otherLink.token, p_event: x.id, p_starts_at: x.starts_at }))) === "changed" && (await event(x.id)).status === "held");
   check("a made-up link shows nothing", (await must(anon.rpc("reply_page", { p_token: "0".repeat(64) }))) === null);
-  for (const t of ["masjid_links", "booking_requests", "outbox", "notify_config"]) { const r = await anon.from(t).select("*"); check(`signed out: no ${t}`, !!r.error || r.data.length === 0); }
+  for (const t of ["masjid_links", "masjid_people", "booking_requests", "outbox", "notify_config"]) { const r = await anon.from(t).select("*"); check(`signed out: no ${t}`, !!r.error || r.data.length === 0); }
   check("the mail queue needs the secret", !!(await anon.rpc("claim_outbox", { p_secret: "wrong" })).error);
   check("internal functions are closed", !!(await anon.rpc("tell_contact", { p_kind: "ask", p_masjid: masjid.id, p_payload: {} })).error);
   const { data: su } = await db.auth.admin.createUser({ email: stranger, password: run + "Aa1!xyz", email_confirm: true }); strangerId = su.user.id;
   const signedIn = createClient(sb, anonKey, opts); await signedIn.auth.signInWithPassword({ email: stranger, password: run + "Aa1!xyz" });
-  for (const t of ["masjid_links", "booking_requests", "outbox"]) { const r = await signedIn.from(t).select("*"); check(`uninvited account: no ${t}`, !!r.error || r.data.length === 0); }
+  for (const t of ["masjid_links", "masjid_people", "booking_requests", "outbox"]) { const r = await signedIn.from(t).select("*"); check(`uninvited account: no ${t}`, !!r.error || r.data.length === 0); }
   const spoof = await fetch(url + "/calendar", { headers: { "x-reply-page": "1" }, redirect: "manual" });
   check("the page header cannot be faked past sign-in", spoof.status === 307, spoof.status);
   await mob.goto(`${url}/reply/${"0".repeat(64)}`);
@@ -188,6 +202,7 @@ try {
   const ids = [masjid?.id, other?.id].filter(Boolean);
   if (ids.length) { await db.from("masjids").delete().in("id", ids); await db.from("outbox").delete().in("masjid_id", ids); }
   if (speaker) await db.from("speakers").delete().eq("id", speaker.id);
+  if (adminId) await db.auth.admin.deleteUser(adminId);
   if (strangerId) await db.auth.admin.deleteUser(strangerId);
   if (oldConfig) await db.from("notify_config").upsert(oldConfig); else await db.from("notify_config").delete().eq("id", true);
   console.log(`${n - failed}/${n} passed`);
