@@ -93,6 +93,35 @@ export function buildEvent(event: IcalTimed, now = new Date()): string {
   return lines.map(foldLine).join("\r\n") + "\r\n";
 }
 
+export type Invitation = {
+  method: "REQUEST" | "CANCEL";
+  /** Must grow with every change, or calendars ignore it. */
+  sequence: number;
+  organizer: { name: string; email: string };
+  /** Only ever the person it is sent to, so guests don't see each other's addresses. */
+  guest: string;
+};
+
+/**
+ * One talk as an emailed invitation (RFC 6047): mail programs put it on the
+ * guest's calendar, and later ones with the same UID change or remove it.
+ * The alarms are for calendars that keep them. Google ignores a sender's
+ * reminders, which is why the app also emails its own.
+ */
+export function buildInvitation(event: IcalTimed, invite: Invitation, now = new Date()): string {
+  const cancel = invite.method === "CANCEL";
+  const lines = timedEventLines({ ...event, cancelled: cancel, updated: now }, now);
+  lines.pop(); // END:VEVENT
+  lines.push(
+    `SEQUENCE:${invite.sequence}`,
+    `ORGANIZER;CN="${invite.organizer.name.replace(/["\r\n]/g, "")}":mailto:${invite.organizer.email}`,
+    `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:${invite.guest}`,
+  );
+  if (!cancel) for (const before of ["P1D", "PT1H"]) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${escapeText(event.summary)}`, `TRIGGER:-${before}`, "END:VALARM");
+  lines.push("END:VEVENT");
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Masjid Calendar//EN", "CALSCALE:GREGORIAN", `METHOD:${invite.method}`, ...lines, "END:VCALENDAR"].map(foldLine).join("\r\n") + "\r\n";
+}
+
 export function buildCalendar(name: string, timed: IcalTimed[], allDay: IcalAllDay[] = [], now = new Date()): string {
   const lines: string[] = [
     "BEGIN:VCALENDAR",

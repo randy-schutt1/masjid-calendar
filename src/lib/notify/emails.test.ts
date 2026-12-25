@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderEmail, type Mail } from "./emails";
+import { renderEmail, renderInvite, type Mail } from "./emails";
 
 const base: Mail = {
   id: "1", kind: "ask", audience: "contact", to_email: "c@masjid.test", token: "t".repeat(64),
@@ -27,4 +27,26 @@ describe("booking emails", () => {
   it("says who the masjid has instead", () => expect(render({ kind: "taken", audience: "organizer", token: null }, { taken_by: "Br. Bilal" })!.text).toContain("already has Br. Bilal"));
   it("escapes names", () => expect(render({}, { speaker: '<img src=x onerror="a">' })!.html).not.toContain("<img"));
   it("keeps a subject on one line", () => expect(render({}, { masjid: "A\r\nBcc: x@y.z" })!.subject).not.toMatch(/[\r\n]/));
+});
+
+describe("calendar invitations", () => {
+  const invite = { method: "REQUEST" as const, sequence: 2, talk: { ...base.payload, location: "Masjid An-Noor, 1 Main St" } };
+  const file = (m: Partial<Mail>) => renderInvite({ ...base, kind: "confirmed", token: null, invite, ...m }, "https://cal.test", "Masjid Calendar", "Masjid Calendar <cal@masjid.test>")?.replace(/\r\n /g, "");
+  it("is a request from the sender to this one person", () => {
+    const ics = file({ audience: "speaker" })!;
+    for (const line of ["METHOD:REQUEST", "UID:e1@cal.test", "SEQUENCE:2", "DTSTART:20270108T181500Z", "STATUS:CONFIRMED", "LOCATION:Masjid An-Noor\\, 1 Main St", 'ORGANIZER;CN="Masjid Calendar":mailto:cal@masjid.test'])
+      expect(ics).toContain(`${line}\r\n`);
+    expect(ics.match(/^ATTENDEE.*$/gm)).toEqual(["ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:c@masjid.test"]);
+    expect(ics.match(/^TRIGGER.*$/gm)).toEqual(["TRIGGER:-P1D", "TRIGGER:-PT1H"]);
+  });
+  it("cancels under the same UID, without alarms", () => {
+    const ics = file({ audience: "speaker", kind: "uninvite", invite: { ...invite, method: "CANCEL", sequence: 3 } })!;
+    for (const line of ["METHOD:CANCEL", "UID:e1@cal.test", "SEQUENCE:3", "STATUS:CANCELLED"]) expect(ics).toContain(`${line}\r\n`);
+    expect(ics).not.toContain("VALARM");
+  });
+  it("gives a masjid's people no page they can't open", () => {
+    for (const audience of ["person", "contact"] as const) expect(file({ audience })).not.toContain("https://");
+    for (const kind of ["invite", "invite_changed", "uninvite", "tomorrow", "soon"]) expect(render({ kind, audience: "person", token: null, invite })!.html).not.toContain("https://");
+  });
+  it("is left out when there is none", () => expect(file({ invite: null })).toBeUndefined());
 });

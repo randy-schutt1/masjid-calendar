@@ -1,6 +1,6 @@
 import "server-only";
 import { publicClient } from "@/lib/data";
-import { renderEmail, type Mail } from "./emails";
+import { renderEmail, renderInvite, type Mail } from "./emails";
 
 /** The live site's address: emails and copied links must not point at a preview. */
 export function siteOrigin(): string {
@@ -15,7 +15,7 @@ export function emailReady(): boolean {
 
 /**
  * Sends the emails the database has queued. Called after every change to a
- * booking (with `after`, so nobody waits for it) and once a day. It never
+ * booking (with `after`, so nobody waits for it) and every few minutes. It never
  * throws: a booking must not fail because an email did. What fails stays queued.
  */
 export async function deliverNotifications(): Promise<number> {
@@ -39,8 +39,14 @@ export async function deliverNotifications(): Promise<number> {
 }
 
 async function send(mail: Mail): Promise<string | null> {
-  const content = renderEmail(mail, siteOrigin(), process.env.NEXT_PUBLIC_SITE_NAME || "Masjid Calendar");
+  const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "Masjid Calendar";
+  const content = renderEmail(mail, siteOrigin(), siteName);
   if (!content) return `unknown kind ${mail.kind}`;
+  const ics = renderInvite(mail, siteOrigin(), siteName, process.env.EMAIL_FROM!);
+  // The method in the type is what makes mail programs treat the file as an invitation.
+  const attachments = ics
+    ? [{ filename: "invite.ics", content: Buffer.from(ics).toString("base64"), content_type: `text/calendar; charset=utf-8; method=${mail.invite!.method}` }]
+    : undefined;
   try {
     const res = await fetch(process.env.RESEND_API_URL || "https://api.resend.com/emails", {
       method: "POST",
@@ -50,7 +56,7 @@ async function send(mail: Mail): Promise<string | null> {
         // A retry after an unclear failure must not send the same email twice.
         "Idempotency-Key": mail.id,
       },
-      body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [mail.to_email], ...content }),
+      body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [mail.to_email], ...content, attachments }),
       signal: AbortSignal.timeout(10_000),
     });
     return res.ok ? null : `${res.status} ${(await res.text()).slice(0, 300)}`;

@@ -1,4 +1,5 @@
 // The words of each booking email. Pure, so tests can read them.
+import { buildInvitation } from "../ical";
 import { dateInZone, formatDate, formatTime } from "../time";
 
 export type Mail = {
@@ -20,6 +21,8 @@ export type Mail = {
     taken_by?: string;
     contact?: string;
   };
+  /** A calendar invitation to attach, describing the talk as it stood then. */
+  invite?: { method: "REQUEST" | "CANCEL"; sequence: number; talk: Mail["payload"] & { location?: string } } | null;
 };
 
 const day = (iso: string) => formatDate(dateInZone(new Date(iso)), { weekday: "long", month: "long", day: "numeric" });
@@ -92,9 +95,32 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
       ];
       link = dashboard;
       break;
+    case "invite":
+      subject = `On your calendar: ${p.speaker ?? p.title}, ${date} at ${masjid}`;
+      lines = [`${who} is confirmed at ${masjid} on ${when} (${p.title}).`];
+      link = talk;
+      break;
+    case "invite_changed":
+      subject = `Changed: ${p.speaker ?? p.title}, ${date} at ${masjid}`;
+      lines = [`This talk has changed. It is now ${who} at ${masjid} on ${when} (${p.title}).`];
+      link = talk;
+      break;
+    case "uninvite":
+      subject = `Off your calendar: ${date} at ${masjid}`;
+      lines = [`${who} at ${masjid} on ${when} (${p.title}) is no longer confirmed for you, so it comes off your calendar. If it gets a new date, you’ll hear once that is confirmed.`];
+      link = null;
+      break;
+    case "tomorrow":
+    case "soon":
+      subject = `${mail.kind === "soon" ? "In an hour" : "Tomorrow"}: ${p.speaker ?? p.title} at ${masjid}, ${formatTime(p.starts_at)}`;
+      lines = [`A reminder: ${who} is at ${masjid} on ${when} (${p.title}).`];
+      link = talk;
+      break;
     default:
       return null;
   }
+
+  if (mail.invite?.method === "REQUEST") lines.push("The attached invitation puts it on your calendar. You don’t need to answer it.");
 
   // The pages behind these links need a sign-in, which a masjid's people may not have.
   if (mail.audience === "person") link = null;
@@ -109,4 +135,22 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
     `<p style="color:#666666;font-size:13px">${esc(siteName)}</p></div>`,
   ].join("");
   return { subject: subject.replace(/[\r\n]+/g, " "), text, html };
+}
+
+/** The invitation file for a mail that carries one. `from` is EMAIL_FROM: calendars trust an organizer who is also the sender. */
+export function renderInvite(mail: Mail, origin: string, siteName: string, from: string): string | null {
+  if (!mail.invite) return null;
+  const { method, sequence, talk } = mail.invite;
+  return buildInvitation(
+    {
+      uid: `${talk.event_id}@${new URL(origin).host}`,
+      start: new Date(talk.starts_at),
+      end: new Date(talk.ends_at),
+      summary: talk.speaker ? `${talk.title} — ${talk.speaker}` : talk.title,
+      ...(talk.location && { location: talk.location }),
+      // The talk's page needs a sign-in, which a masjid's people may not have.
+      ...(mail.audience !== "person" && mail.audience !== "contact" && { description: `${origin}/talks/${talk.event_id}` }),
+    },
+    { method, sequence, guest: mail.to_email, organizer: { name: siteName, email: from.match(/<([^<>]+)>/)?.[1] ?? from.trim() } },
+  );
 }

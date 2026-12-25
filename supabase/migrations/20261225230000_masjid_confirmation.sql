@@ -77,6 +77,7 @@ create table masjid_calendar.outbox (
   to_email   text not null,
   masjid_id  uuid,                         -- no foreign key: deleting a masjid deletes its talks, which queues mail
   payload    jsonb not null,
+  invite     jsonb,                        -- a calendar invitation to attach: method, sequence, and the talk as it stood
   created_at timestamptz not null default now(),
   claimed_at timestamptz,
   attempts   smallint not null default 0,
@@ -84,6 +85,28 @@ create table masjid_calendar.outbox (
   error      text
 );
 create index outbox_unsent_idx on masjid_calendar.outbox (created_at) where sent_at is null;
+
+-- Whose calendar holds which talk, as last sent. A calendar only accepts a change
+-- that carries a higher sequence, and a cancellation has to describe what it
+-- cancels, so this outlives the talk (no foreign key).
+create table masjid_calendar.invites (
+  event_id  uuid not null,
+  email     text not null,
+  audience  text not null check (audience in ('person', 'speaker')),
+  masjid_id uuid,
+  sequence  integer not null default 0,
+  active    boolean not null default true,
+  talk      jsonb not null,
+  primary key (event_id, email)
+);
+
+-- Reminders already queued. A talk that moves gets new ones for its new time.
+create table masjid_calendar.talk_reminders (
+  event_id  uuid not null references masjid_calendar.events (id) on delete cascade,
+  starts_at timestamptz not null,
+  kind      text not null check (kind in ('tomorrow', 'soon')),
+  primary key (event_id, starts_at, kind)
+);
 
 -- SHA-256 (hex) of the secret the app shows to read the outbox (CRON_SECRET).
 create table masjid_calendar.notify_config (
@@ -95,6 +118,8 @@ alter table masjid_calendar.masjid_links     enable row level security;
 alter table masjid_calendar.masjid_people    enable row level security;
 alter table masjid_calendar.booking_requests enable row level security;
 alter table masjid_calendar.outbox           enable row level security;
+alter table masjid_calendar.invites          enable row level security;
+alter table masjid_calendar.talk_reminders   enable row level security;
 alter table masjid_calendar.notify_config    enable row level security;
 
 create policy masjid_links_read  on masjid_calendar.masjid_links for select to authenticated using (masjid_calendar.is_organizer());
@@ -103,11 +128,12 @@ create policy masjid_links_write on masjid_calendar.masjid_links for update to a
 create policy masjid_people_all on masjid_calendar.masjid_people for all to authenticated
   using (masjid_calendar.is_organizer()) with check (masjid_calendar.is_organizer());
 create policy booking_requests_read on masjid_calendar.booking_requests for select to authenticated using (masjid_calendar.is_organizer());
--- outbox and notify_config: no policies, only the functions below touch them.
+-- outbox, invites, talk_reminders and notify_config: no policies, only the functions below touch them.
 grant select, update on masjid_calendar.masjid_links to authenticated;
 grant select, insert, update, delete on masjid_calendar.masjid_people to authenticated;
 grant select on masjid_calendar.booking_requests to authenticated;
-grant all on masjid_calendar.masjid_links, masjid_calendar.masjid_people, masjid_calendar.booking_requests, masjid_calendar.outbox, masjid_calendar.notify_config to service_role;
+grant all on masjid_calendar.masjid_links, masjid_calendar.masjid_people, masjid_calendar.booking_requests, masjid_calendar.outbox, masjid_calendar.invites,
+  masjid_calendar.talk_reminders, masjid_calendar.notify_config to service_role;
 
 -- ------------------------------------------------------------ queueing mail
 create or replace function masjid_calendar.talk_payload(e masjid_calendar.events)
@@ -278,6 +304,127 @@ $$;
 create trigger masjid_people_ask after insert or update on masjid_calendar.masjid_people
   for each row execute function masjid_calendar.ask_new_contact();
 
+-- ------------------------------------------------------ calendar invitations
+-- Who should have a talk on their calendar: its speaker and the masjid's people.
+create or replace function masjid_calendar.talk_guests(e masjid_calendar.events)
+returns table (audience text, email text) language sql stable security definer
+set search_path = masjid_calendar, pg_temp
+as $$
+  select distinct on (g.email) g.audience, g.email
+  from (
+    select 'speaker' as audience, lower(trim(s.email)) as email, 1 as rank from masjid_calendar.speakers s
+    where s.id = e.speaker_id and trim(coalesce(s.email, '')) <> ''
+    union all
+    select 'person', p.email, 2 from masjid_calendar.masjid_people p where p.masjid_id = e.masjid_id
+  ) g
+  order by g.email, g.rank;
+$$;
+
+-- Queues one invitation. It rides along with the news this same change already
+-- sends to that address, when there is some, so nobody gets two emails.
+create or replace function masjid_calendar.queue_invite(i masjid_calendar.invites, p_kind text)
+returns void language plpgsql security definer
+set search_path = masjid_calendar, pg_temp
+as $$
+declare
+  v_invite jsonb := jsonb_build_object('method', case when p_kind = 'uninvite' then 'CANCEL' else 'REQUEST' end, 'sequence', i.sequence, 'talk', i.talk);
+begin
+  update masjid_calendar.outbox set invite = v_invite
+  where id = (select o.id from masjid_calendar.outbox o
+              where o.created_at = now() and o.to_email = i.email and o.payload ->> 'event_id' = i.event_id::text and o.invite is null
+                and o.kind = any (case when p_kind = 'uninvite' then array['withdrawn'] else array['confirmed', 'booked', 'masjid_booked', 'speaker_changed'] end)
+              limit 1);
+  if not found then
+    insert into masjid_calendar.outbox (kind, audience, to_email, masjid_id, payload, invite)
+    values (p_kind, i.audience, i.email, i.masjid_id, i.talk, v_invite);
+  end if;
+end;
+$$;
+
+-- Brings people's calendars in line with a talk as it is now: invites, updates
+-- or cancels whatever differs from what each person was last sent. Only
+-- confirmed talks go on calendars. Does nothing until email is set up.
+create or replace function masjid_calendar.sync_invites(p_event uuid, p_only text default null)
+returns void language plpgsql security definer
+set search_path = masjid_calendar, pg_temp
+as $$
+declare
+  e      masjid_calendar.events;
+  i      masjid_calendar.invites;
+  g      record;
+  v_talk jsonb;
+  v_on   boolean;
+begin
+  if not exists (select 1 from masjid_calendar.notify_config) then return; end if;
+  select * into e from masjid_calendar.events where id = p_event;
+  v_on := found and e.status = 'confirmed' and e.starts_at > now() and (e.speaker_id is not null or e.outside_speaker is not null);
+
+  for i in select * from masjid_calendar.invites n
+           where n.event_id = p_event and n.active and (p_only is null or n.email = p_only)
+             and (n.talk ->> 'starts_at')::timestamptz > now()
+             and not (v_on and n.email in (select t.email from masjid_calendar.talk_guests(e) t))
+  loop
+    update masjid_calendar.invites n set active = false, sequence = n.sequence + 1
+    where n.event_id = i.event_id and n.email = i.email returning * into i;
+    perform masjid_calendar.queue_invite(i, 'uninvite');
+  end loop;
+  if not v_on then return; end if;
+
+  v_talk := masjid_calendar.talk_payload(e) || jsonb_build_object('location',
+    (select concat_ws(', ', nullif(trim(name), ''), nullif(trim(address), ''), nullif(trim(city), '')) from masjid_calendar.masjids where id = e.masjid_id));
+  for g in select * from masjid_calendar.talk_guests(e) t where p_only is null or t.email = p_only loop
+    select * into i from masjid_calendar.invites n where n.event_id = p_event and n.email = g.email;
+    if found and i.active and i.talk = v_talk then continue; end if;
+    v_on := found and i.active; -- already on their calendar, with something different
+    insert into masjid_calendar.invites (event_id, email, audience, masjid_id, talk)
+    values (p_event, g.email, g.audience, e.masjid_id, v_talk)
+    on conflict (event_id, email) do update
+      set audience = excluded.audience, masjid_id = excluded.masjid_id, talk = excluded.talk, active = true, sequence = invites.sequence + 1
+    returning * into i;
+    perform masjid_calendar.queue_invite(i, case when v_on then 'invite_changed' else 'invite' end);
+  end loop;
+end;
+$$;
+
+-- Deferred to the end of the change, when all its other mail is queued.
+create or replace function masjid_calendar.on_talk_invites()
+returns trigger language plpgsql security definer
+set search_path = masjid_calendar, pg_temp
+as $$
+begin
+  perform masjid_calendar.sync_invites(coalesce(new.id, old.id));
+  return null;
+end;
+$$;
+create constraint trigger events_sync_invites after insert or update or delete on masjid_calendar.events
+  deferrable initially deferred for each row execute function masjid_calendar.on_talk_invites();
+
+-- Someone joins or leaves a masjid's list, or a speaker's address changes.
+create or replace function masjid_calendar.on_guest_change()
+returns trigger language plpgsql security definer
+set search_path = masjid_calendar, pg_temp
+as $$
+declare v_event uuid; v_email text;
+begin
+  if tg_op = 'UPDATE' and new.email is not distinct from old.email then return null; end if;
+  foreach v_email in array array_remove(array[lower(trim(old.email)), lower(trim(new.email))], null) loop
+    for v_event in select e.id from masjid_calendar.events e
+                   where e.starts_at > now() and e.status = 'confirmed'
+                     and case tg_table_name when 'speakers' then e.speaker_id = coalesce(new.id, old.id)
+                         else e.masjid_id = (coalesce(to_jsonb(new), to_jsonb(old)) ->> 'masjid_id')::uuid end
+                   order by e.starts_at
+    loop
+      perform masjid_calendar.sync_invites(v_event, v_email);
+    end loop;
+  end loop;
+  return null;
+end;
+$$;
+create trigger masjid_people_invites after insert or update or delete on masjid_calendar.masjid_people
+  for each row execute function masjid_calendar.on_guest_change();
+create trigger speakers_invites after update of email on masjid_calendar.speakers
+  for each row execute function masjid_calendar.on_guest_change();
+
 -- --------------------------------------------- the masjid's page (no sign-in)
 create or replace function masjid_calendar.link_masjid(p_token text)
 returns uuid language plpgsql stable security definer
@@ -403,7 +550,7 @@ $$;
 -- Hands out unsent mail, once: a claim lasts ten minutes. Mail older than two
 -- days is never sent, so turning email on does not release old news.
 create or replace function masjid_calendar.claim_outbox(p_secret text)
-returns table (id uuid, kind text, audience text, to_email text, payload jsonb, token text)
+returns table (id uuid, kind text, audience text, to_email text, payload jsonb, token text, invite jsonb)
 language plpgsql security definer
 set search_path = masjid_calendar, pg_temp
 as $$
@@ -414,12 +561,14 @@ begin
     select o.id from masjid_calendar.outbox o
     where o.sent_at is null and o.attempts < 5 and o.created_at > now() - interval '2 days'
       and (o.claimed_at is null or o.claimed_at < now() - interval '10 minutes')
+      -- A reminder is no use once the talk has begun.
+      and (o.kind not in ('tomorrow', 'soon') or (o.payload ->> 'starts_at')::timestamptz > now())
     order by o.created_at limit 40 for update skip locked
   ), taken as (
     update masjid_calendar.outbox o set claimed_at = now(), attempts = o.attempts + 1
     from mine where o.id = mine.id returning o.*
   )
-  select t.id, t.kind, t.audience, t.to_email, t.payload, case when t.audience = 'contact' then l.token end
+  select t.id, t.kind, t.audience, t.to_email, t.payload, case when t.audience = 'contact' then l.token end, t.invite
   from taken t left join masjid_calendar.masjid_links l on l.masjid_id = t.masjid_id
   order by t.created_at;
 end;
@@ -472,18 +621,55 @@ begin
 end;
 $$;
 
+-- Every few minutes: a reminder a day before and an hour before each confirmed
+-- talk. A talk confirmed later than that gets only the reminders still ahead.
+create or replace function masjid_calendar.queue_talk_reminders(p_secret text)
+returns integer language plpgsql security definer
+set search_path = masjid_calendar, pg_temp
+as $$
+declare
+  r record;
+  n integer := 0;
+begin
+  perform masjid_calendar.check_notify_secret(p_secret);
+  for r in
+    with due as (
+      insert into masjid_calendar.talk_reminders (event_id, starts_at, kind)
+      select e.id, e.starts_at, case when e.starts_at > now() + interval '20 hours' then 'tomorrow' else 'soon' end
+      from masjid_calendar.events e
+      where e.status = 'confirmed' and (e.speaker_id is not null or e.outside_speaker is not null)
+        and (e.starts_at between now() + interval '20 hours' and now() + interval '24 hours'
+             or e.starts_at between now() + interval '10 minutes' and now() + interval '1 hour')
+      on conflict do nothing
+      returning event_id, kind
+    )
+    select d.kind, e as talk from due d join masjid_calendar.events e on e.id = d.event_id
+  loop
+    insert into masjid_calendar.outbox (kind, audience, to_email, masjid_id, payload)
+    select r.kind, g.audience, g.email, (r.talk).masjid_id, masjid_calendar.talk_payload(r.talk)
+    from masjid_calendar.talk_guests(r.talk) g;
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+
 -- --------------------------------------------------------------- who may call
 revoke all on function masjid_calendar.make_masjid_link(), masjid_calendar.on_talk_change(), 
   masjid_calendar.ask_new_contact(), masjid_calendar.clear_outside_speaker(),
+  masjid_calendar.talk_guests(masjid_calendar.events), masjid_calendar.queue_invite(masjid_calendar.invites, text),
+  masjid_calendar.sync_invites(uuid, text), masjid_calendar.on_talk_invites(), masjid_calendar.on_guest_change(),
   masjid_calendar.talk_payload(masjid_calendar.events), masjid_calendar.tell_contact(text, uuid, jsonb),
   masjid_calendar.tell_people(text, uuid, uuid, jsonb), masjid_calendar.link_masjid(text), masjid_calendar.check_notify_secret(text),
   masjid_calendar.reply_page(text), masjid_calendar.reply_to_booking(text, uuid, timestamptz, text),
   masjid_calendar.reply_add_booking(text, text, timestamptz, timestamptz, uuid, date),
-  masjid_calendar.claim_outbox(text), masjid_calendar.finish_outbox(text, uuid, text), masjid_calendar.queue_reminders(text)
+  masjid_calendar.claim_outbox(text), masjid_calendar.finish_outbox(text, uuid, text), masjid_calendar.queue_reminders(text),
+  masjid_calendar.queue_talk_reminders(text)
   from public, anon, authenticated;
 grant execute on function masjid_calendar.reply_page(text), masjid_calendar.reply_to_booking(text, uuid, timestamptz, text),
   masjid_calendar.reply_add_booking(text, text, timestamptz, timestamptz, uuid, date),
-  masjid_calendar.claim_outbox(text), masjid_calendar.finish_outbox(text, uuid, text), masjid_calendar.queue_reminders(text)
+  masjid_calendar.claim_outbox(text), masjid_calendar.finish_outbox(text, uuid, text), masjid_calendar.queue_reminders(text),
+  masjid_calendar.queue_talk_reminders(text)
   to anon, authenticated;
 grant all on all functions in schema masjid_calendar to service_role;
 

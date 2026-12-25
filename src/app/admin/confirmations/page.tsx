@@ -50,6 +50,7 @@ async function Contacts() {
         ))}
       </ul>
       <p className="text-sm text-muted-foreground">Admins and the speaker always get the news too. A masjid with nobody listed sends it to every organizer.</p>
+      <p className="text-sm text-muted-foreground">Once a talk is confirmed, its speaker and the masjid’s people get a calendar invitation, and an email the day before and an hour before.</p>
       <p className="text-sm text-muted-foreground">Anyone with a masjid’s link can answer for it. If one reaches the wrong person, make a new link.</p>
     </div>
   );

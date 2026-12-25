@@ -26,6 +26,11 @@ const mailServer = createServer((req, res) => {
 }).listen(4952);
 const mailTo = (to, subject) => until(() => mails.find((m) => m.to[0] === to && m.subject.startsWith(subject)));
 
+// The invitation a mail carries, unfolded. Null when it has none.
+const invite = (m) => m?.attachments ? Buffer.from(m.attachments[0].content, "base64").toString().replace(/\r\n /g, "") : null;
+const isInvite = (m, method, sequence) => !!m?.attachments?.[0].content_type.includes(`method=${method}`) && [`METHOD:${method}`, `SEQUENCE:${sequence}`, `mailto:${m.to[0]}`].every((l) => invite(m).includes(l));
+const stamp = (iso) => new Date(iso).toISOString().replace(/[-:]|\.\d{3}/g, "");
+
 const oldConfig = await must(db.from("notify_config").select("*").maybeSingle());
 await must(db.from("notify_config").upsert({ id: true, secret_sha256: createHash("sha256").update(SECRET).digest("hex") }));
 const app = spawn("npx", ["next", "start", "-p", String(PORT)], {
@@ -96,6 +101,12 @@ try {
   await mob.locator(`[data-booking="${held.id}"]`).getByRole("button", { name: "Confirm" }).click();
   check("Confirm settles it", !!(await until(async () => (await event(held.id)).status === "confirmed")));
   check("the speaker hears it is confirmed", !!(await mailTo(speakerMail, "Confirmed")));
+  check("nobody is invited while a talk is on hold", mails.filter((m) => m.attachments).every((m) => m.subject.startsWith("Confirmed")));
+  for (const [who, to] of [["the speaker", speakerMail], ["the contact", contact], ["the watcher", watcher]]) {
+    const m = await mailTo(to, "Confirmed");
+    check(`${who} gets a calendar invitation with that news`, isInvite(m, "REQUEST", 0) && invite(m).includes(`DTSTART:${stamp(held.starts_at)}`), invite(m));
+  }
+  check("an admin who isn't on the masjid's list gets the news only", !(await mailTo(admin, "Confirmed")).attachments);
 
   // Moving a confirmed talk asks again; the old page's answer does not count.
   await page.goto(`${url}/admin/talks/${held.id}`);
@@ -106,6 +117,10 @@ try {
   await page.getByRole("button", { name: "Save changes" }).click();
   await until(async () => (await event(held.id)).status === "held");
   check("a late answer about the old date is refused", (await must(anon.rpc("reply_to_booking", { p_token: link.token, p_event: held.id, p_starts_at: held.starts_at }))) === "changed");
+  for (const to of [speakerMail, watcher]) {
+    const m = await mailTo(to, "Off your calendar");
+    check("a moved talk comes off calendars until confirmed again", isInvite(m, "CANCEL", 1) && invite(m).includes(`DTSTART:${stamp(held.starts_at)}`), m);
+  }
   held = await event(held.id);
 
   // Already have someone.
@@ -159,6 +174,36 @@ try {
   const callers = (await must(db.from("organizers").select("user_id").eq("role", "admin"))).length + 1; // and the watcher
   check("then admins and the watcher are told to call, once", count("Reminder") === 2 && count("Please call") === callers, [count("Reminder"), count("Please call")]);
 
+  // The day before and an hour before.
+  const upcoming = (h) => fetch(url + "/api/cron/upcoming", { headers: h, redirect: "manual" });
+  check("the reminder job refuses strangers", (await upcoming({})).status === 401);
+  const inHours = (h) => new Date(Date.now() + h * 36e5).toISOString();
+  const [nextDay, soon] = await must(db.from("events").insert([[23.5, "confirmed"], [0.9, "confirmed"], [23.6, "held"], [30, "confirmed"]].map(([h, status], i) => (
+    { masjid_id: masjid.id, speaker_id: speaker.id, title: `Due ${i}`, starts_at: inHours(h), ends_at: inHours(h + 0.05), status }))).select());
+  for (let i = 0; i < 2; i++) await upcoming({ authorization: `Bearer ${SECRET}` });
+  const got = (s, to) => mails.filter((m) => m.subject.startsWith(s) && m.to[0] === to).map((m) => m.text);
+  for (const [s, title] of [["Tomorrow", "Due 0"], ["In an hour", "Due 1"]]) for (const to of [speakerMail, contact, watcher]) {
+    const t = got(s, to); check(`"${s}" reaches each person once`, t.length === 1 && t[0].includes(title), t);
+  }
+
+  // Calendars follow later changes.
+  const send = () => upcoming({ authorization: `Bearer ${SECRET}` });
+  const about = (to, id) => mails.filter((m) => m.to[0] === to && invite(m)?.includes(`UID:${id}@`));
+  await must(db.from("events").update({ title: "Due renamed" }).eq("id", nextDay.id)); await send();
+  check("a correction updates the same calendar entry", isInvite(about(speakerMail, nextDay.id).at(-1), "REQUEST", 1) && about(speakerMail, nextDay.id).length === 2);
+  await must(db.from("events").update({ notes: "private note" }).eq("id", nextDay.id)); await send();
+  check("a change nobody sees sends nothing", about(speakerMail, nextDay.id).length === 2);
+  const newcomer = `newcomer-${run}@masjid.test`;
+  await must(db.from("masjid_people").insert({ masjid_id: masjid.id, name: "New", email: newcomer })); await send();
+  check("someone new gets the talks already confirmed", isInvite(about(newcomer, nextDay.id)[0], "REQUEST", 0) && about(speakerMail, nextDay.id).length === 2);
+  await must(db.from("masjid_people").delete().eq("email", newcomer)); await send();
+  check("someone removed loses them", isInvite(about(newcomer, nextDay.id)[1], "CANCEL", 1));
+  await must(db.from("events").update({ status: "cancelled" }).eq("id", nextDay.id)); await send();
+  check("a cancelled talk comes off, for the speaker too", isInvite(about(speakerMail, nextDay.id).at(-1), "CANCEL", 2) && isInvite(about(watcher, nextDay.id).at(-1), "CANCEL", 2));
+  check("with one email, not two", mails.filter((m) => m.to[0] === watcher && m.text.includes("Due renamed") && /^(No longer|Off your)/.test(m.subject)).length === 1);
+  await must(db.from("events").delete().eq("id", soon.id)); await send();
+  check("a deleted talk comes off", isInvite(about(speakerMail, soon.id).at(-1), "CANCEL", 1));
+
   // An organizer can take the yes by phone.
   await page.goto(url + "/admin");
   await page.locator(`[data-waiting="${open.id}"]`).getByRole("button", { name: "They said yes" }).click();
@@ -169,12 +214,12 @@ try {
   const otherLink = await must(db.from("masjid_links").select("token").eq("masjid_id", other.id).single());
   check("another masjid's link cannot answer", (await must(anon.rpc("reply_to_booking", { p_token: otherLink.token, p_event: x.id, p_starts_at: x.starts_at }))) === "changed" && (await event(x.id)).status === "held");
   check("a made-up link shows nothing", (await must(anon.rpc("reply_page", { p_token: "0".repeat(64) }))) === null);
-  for (const t of ["masjid_links", "masjid_people", "booking_requests", "outbox", "notify_config"]) { const r = await anon.from(t).select("*"); check(`signed out: no ${t}`, !!r.error || r.data.length === 0); }
+  for (const t of ["masjid_links", "masjid_people", "booking_requests", "outbox", "invites", "talk_reminders", "notify_config"]) { const r = await anon.from(t).select("*"); check(`signed out: no ${t}`, !!r.error || r.data.length === 0); }
   check("the mail queue needs the secret", !!(await anon.rpc("claim_outbox", { p_secret: "wrong" })).error);
   check("internal functions are closed", !!(await anon.rpc("tell_contact", { p_kind: "ask", p_masjid: masjid.id, p_payload: {} })).error);
   const { data: su } = await db.auth.admin.createUser({ email: stranger, password: run + "Aa1!xyz", email_confirm: true }); strangerId = su.user.id;
   const signedIn = createClient(sb, anonKey, opts); await signedIn.auth.signInWithPassword({ email: stranger, password: run + "Aa1!xyz" });
-  for (const t of ["masjid_links", "masjid_people", "booking_requests", "outbox"]) { const r = await signedIn.from(t).select("*"); check(`uninvited account: no ${t}`, !!r.error || r.data.length === 0); }
+  for (const t of ["masjid_links", "masjid_people", "booking_requests", "outbox", "invites"]) { const r = await signedIn.from(t).select("*"); check(`uninvited account: no ${t}`, !!r.error || r.data.length === 0); }
   const spoof = await fetch(url + "/calendar", { headers: { "x-reply-page": "1" }, redirect: "manual" });
   check("the page header cannot be faked past sign-in", spoof.status === 307, spoof.status);
   await mob.goto(`${url}/reply/${"0".repeat(64)}`);
@@ -200,7 +245,7 @@ try {
   try { process.kill(-app.pid); } catch {}
   mailServer.close(); mailServer.closeAllConnections();
   const ids = [masjid?.id, other?.id].filter(Boolean);
-  if (ids.length) { await db.from("masjids").delete().in("id", ids); await db.from("outbox").delete().in("masjid_id", ids); }
+  if (ids.length) { await db.from("masjids").delete().in("id", ids); await db.from("outbox").delete().in("masjid_id", ids); await db.from("invites").delete().in("masjid_id", ids); }
   if (speaker) await db.from("speakers").delete().eq("id", speaker.id);
   if (adminId) await db.auth.admin.deleteUser(adminId);
   if (strangerId) await db.auth.admin.deleteUser(strangerId);
