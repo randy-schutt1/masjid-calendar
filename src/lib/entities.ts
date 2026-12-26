@@ -135,13 +135,13 @@ export const ENTITIES: Record<EntityKey, { table: string; singular: string; plur
   },
   slots: {
     table: "recurring_slots",
-    singular: "Recurring slot",
-    plural: "Recurring slots",
+    singular: "Weekly time",
+    plural: "Weekly times",
     titleField: "label",
     order: "weekday",
     fields: [
       { name: "masjid_id", label: "Masjid", type: "select", ref: "masjids", required: true },
-      { name: "label", label: "Label", type: "text", required: true, placeholder: "Jumu'ah", hint: "Use “1st Jumu’ah” / “2nd Jumu’ah” when a masjid has more than one." },
+      { name: "label", label: "Name", type: "text", required: true, placeholder: "Jumu'ah", hint: "Use “1st Jumu’ah” / “2nd Jumu’ah” when a masjid has more than one." },
       { name: "kind", label: "Type", type: "select", options: KIND_OPTIONS, required: true, default: "khutbah" },
       { name: "weekday", label: "Day", type: "select", options: WEEKDAYS, required: true, default: "5" },
       { name: "start_time", label: "Start time", type: "time", required: true, default: "13:30", hint: "Changing this also moves talks already assigned from today on." },

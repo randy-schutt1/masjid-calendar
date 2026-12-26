@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ListSkeleton, PageHeader } from "@/components/page-header";
@@ -9,6 +10,7 @@ export const metadata = { title: "Organizers" };
 export default function OrganizersPage() {
   return (
     <div className="max-w-3xl">
+      <p className="mb-2"><Link href="/admin/settings" className="text-primary hover:underline">← Settings</Link></p>
       <PageHeader title="Organizers" subtitle="People who can add masjids, speakers and talks. Invite their address, then send them the sign-in page — they can use Continue with Google or an email link. Admins can also invite others." />
       <Suspense fallback={<ListSkeleton rows={2} />}>
         <Content />

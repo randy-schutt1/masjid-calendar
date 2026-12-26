@@ -13,8 +13,8 @@ import { selectClass } from "./filter-bar";
 
 type Option = { value: string; label: string };
 
-/** Adds one "I can speak then" window. Organizers also pick whose it is. */
-export function AvailabilityForm({ masjids, speakers }: { masjids: Option[]; speakers?: Option[] }) {
+/** Adds one "I can speak then" window. `speakerId`: an organizer adding it for them. */
+export function AvailabilityForm({ masjids, speakerId }: { masjids: Option[]; speakerId?: string }) {
   const [dirty, setDirty] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState<AvailabilityState, FormData>(async (prev, data) => {
@@ -48,16 +48,7 @@ export function AvailabilityForm({ masjids, speakers }: { masjids: Option[]; spe
       }}
       className="grid gap-4 sm:grid-cols-6"
     >
-      {speakers &&
-        field(
-          "speaker_id",
-          "Speaker *",
-          <select id="a-speaker_id" name="speaker_id" required defaultValue="" className={cn(selectClass, "w-full")}>
-            <option value="" disabled>Choose a speaker…</option>
-            {speakers.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-          </select>,
-          "sm:col-span-6",
-        )}
+      {speakerId && <input type="hidden" name="speaker_id" value={speakerId} />}
       {field(
         "weekday",
         "Day *",
@@ -109,10 +100,9 @@ export type AvailabilityRow = {
   masjidColor?: string | null;
   preference: "preferred" | "available";
   notes: string | null;
-  speaker?: string | null;
 };
 
-export function AvailabilityList({ rows, showSpeaker = false, empty }: { rows: AvailabilityRow[]; showSpeaker?: boolean; empty: string }) {
+export function AvailabilityList({ rows, empty }: { rows: AvailabilityRow[]; empty: string }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   if (rows.length === 0) return <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{empty}</p>;
@@ -126,7 +116,6 @@ export function AvailabilityList({ rows, showSpeaker = false, empty }: { rows: A
             {r.masjidColor && <span className="size-2.5 rounded-full" style={{ background: r.masjidColor }} />}
             {r.masjid ?? "Any masjid"}
           </span>
-          {showSpeaker && r.speaker && <span className="font-medium">{r.speaker}</span>}
           <span className={cn("rounded-full px-2 py-0.5 text-xs", r.preference === "preferred" ? "bg-secondary text-secondary-foreground" : "bg-muted text-muted-foreground")}>
             {r.preference === "preferred" ? "Preferred" : "If needed"}
           </span>

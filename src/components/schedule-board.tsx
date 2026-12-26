@@ -1,27 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { toast } from "sonner";
-import { assignSpeaker, fillSlot, moveTalk, swapSpeakers, type QuickResult } from "@/app/admin/actions";
-import { kindLabel } from "@/components/kind-label";
-import { selectClass } from "@/components/filter-bar";
+import { useState } from "react";
+import { assignSpeaker, fillSlot, moveTalk, swapSpeakers } from "@/app/admin/actions";
+import { useQuick } from "@/components/use-quick";
 import type { TalkEvent } from "@/lib/data";
+import type { OpenSlot } from "@/lib/schedule";
 import { HIJRI_MONTHS, toHijri } from "@/lib/hijri";
 import { dateInZone, formatDate, formatTime, partsOf } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-export type OpenSlot = {
-  slotId: string;
-  date: string;
-  startsAt: string;
-  endsAt: string;
-  label: string;
-  masjidId: string;
-  masjidName: string;
-  color: string;
-};
 export type SpeakerOption = { id: string; name: string };
 
 type Drag =
@@ -33,8 +21,8 @@ type Item = { type: "talk"; event: TalkEvent; at: string } | { type: "open"; slo
 
 const speakerName = (e: TalkEvent) => e.speaker?.full_name ?? e.outside_speaker ?? null;
 
+/** A month at a glance. Organizers drag speakers and talks around, or tap anything to open it beside the calendar. */
 export function ScheduleBoard({
-  view,
   days,
   monthStart,
   monthEnd,
@@ -42,8 +30,10 @@ export function ScheduleBoard({
   events,
   open,
   speakers,
+  holidays,
+  selected,
+  base,
 }: {
-  view: "calendar" | "list";
   days: string[];
   monthStart: string;
   monthEnd: string; // exclusive
@@ -51,10 +41,14 @@ export function ScheduleBoard({
   events: TalkEvent[];
   open: OpenSlot[];
   speakers: SpeakerOption[];
+  /** Islamic dates by day. */
+  holidays: Record<string, string>;
+  /** The open talk or slot, as in its data attribute. */
+  selected?: string;
+  /** The page's address, ready for "talk=…" or "slot=…" to be added. */
+  base: string;
 }) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const [busy, setBusy] = useState<string | null>(null);
+  const { run, busy } = useQuick();
   const [dragging, setDragging] = useState<Drag | null>(null);
   const [over, setOver] = useState<string | null>(null);
 
@@ -65,29 +59,6 @@ export function ScheduleBoard({
   }
   for (const s of open) byDay.set(s.date, [...(byDay.get(s.date) ?? []), { type: "open", slot: s, at: s.startsAt }]);
   for (const list of byDay.values()) list.sort((a, b) => a.at.localeCompare(b.at));
-
-  /** Runs a quick edit, tells the organizer what happened, then reloads the board's data. */
-  function run(key: string, done: string, action: () => Promise<QuickResult | QuickResult[]>) {
-    setBusy(key);
-    start(async () => {
-      const results = [await action()].flat();
-      const failed = results.find((r) => !r.ok);
-      if (failed) toast.error(failed.error ?? "Could not save that change.");
-      else {
-        const conflicts = results.flatMap((r) => r.conflicts ?? []);
-        if (conflicts.length) {
-          toast.warning(`${done} — but it overlaps:`, {
-            description: conflicts
-              .map((c) => (c.reason === "speaker" ? `${c.speaker} is also at ${c.masjid} (${formatTime(c.starts_at)})` : `${c.masjid} already has “${c.title}” then`))
-              .join("\n"),
-            duration: 8000,
-          });
-        } else toast.success(done);
-      }
-      router.refresh();
-      setBusy(null);
-    });
-  }
 
   // ---------------------------------------------------------------- dropping
 
@@ -156,9 +127,23 @@ export function ScheduleBoard({
   // -------------------------------------------------------------- calendar
 
   const calendar = (
-    <div className="grid gap-4 lg:grid-cols-[1fr_12rem]">
+    <div className="space-y-3">
+      {/* Dragging needs a mouse; on a phone, tap a date instead. */}
+      <div className="hidden flex-wrap items-center gap-1.5 md:flex">
+        <p className="basis-full text-sm text-muted-foreground">Drag a speaker onto a date to book them. Drag a talk to another day to move it, or a name onto another talk to swap.</p>
+        {speakers.map((s) => (
+          <span
+            key={s.id}
+            data-speaker={s.id}
+            {...source({ kind: "speaker", speakerId: s.id, name: s.name })}
+            className="cursor-grab rounded-full border bg-secondary px-3 py-1 text-sm font-medium text-secondary-foreground active:cursor-grabbing"
+          >
+            {s.name}
+          </span>
+        ))}
+      </div>
       <div className="overflow-x-auto rounded-xl border bg-card">
-        <div className="min-w-[760px]">
+        <div className="min-w-[680px]">
           <div className="grid grid-cols-7 border-b bg-muted/60 text-center text-xs font-semibold tracking-wide text-muted-foreground uppercase">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
               <div key={d} className={cn("py-2", d === "Fri" && "text-primary")}>{d}</div>
@@ -185,6 +170,7 @@ export function ScheduleBoard({
                     </span>
                     <span className="text-[10px] text-muted-foreground tabular-nums">{h.d === 1 ? HIJRI_MONTHS[h.m - 1] : h.d}</span>
                   </div>
+                  {holidays[d] && <p className="rounded bg-gold-soft px-1 py-0.5 text-[11px] leading-tight font-medium text-accent-foreground">{holidays[d]}</p>}
                   {(byDay.get(d) ?? []).map((item) =>
                     item.type === "talk" ? (
                       talkChip(item.event)
@@ -198,26 +184,6 @@ export function ScheduleBoard({
           </div>
         </div>
       </div>
-      <aside className="space-y-2 self-start rounded-xl border bg-card p-3 lg:sticky lg:top-2">
-        <p className="text-sm font-semibold">Speakers</p>
-        <p className="text-xs text-muted-foreground">Drag a name onto a talk or an open slot.</p>
-        <ul className="flex flex-wrap gap-1.5 lg:flex-col">
-          {speakers.map((s) => (
-            <li
-              key={s.id}
-              data-speaker={s.id}
-              {...source({ kind: "speaker", speakerId: s.id, name: s.name })}
-              className="cursor-grab rounded-full border bg-secondary px-3 py-1 text-sm font-medium text-secondary-foreground active:cursor-grabbing"
-            >
-              {s.name}
-            </li>
-          ))}
-        </ul>
-        <div className="space-y-1 border-t pt-2 text-xs text-muted-foreground">
-          <p>• Drag a <strong>name on a talk</strong> onto another talk to swap them.</p>
-          <p>• Drag a <strong>talk</strong> to another day to move it.</p>
-        </div>
-      </aside>
     </div>
   );
 
@@ -230,19 +196,18 @@ export function ScheduleBoard({
         {...source({ kind: "talk", eventId: e.id, title: e.title })}
         {...target(`talk:${e.id}`, (x) => x.kind === "speaker" || (x.kind === "name" && x.eventId !== e.id), () => dropOnTalk(e))}
         className={cn(
-          "cursor-grab rounded-md border bg-background p-1 shadow-xs active:cursor-grabbing",
+          "relative cursor-grab rounded-md border bg-background p-1 shadow-xs active:cursor-grabbing",
           e.status === "cancelled" && "opacity-50 line-through",
           e.status === "draft" && "border-dashed",
           e.status === "held" && "border-dashed border-gold bg-gold-soft",
-          over === `talk:${e.id}` && "ring-2 ring-primary",
-          busy === e.id && pending && "animate-pulse",
+          (over === `talk:${e.id}` || selected === e.id) && "ring-2 ring-primary",
+          busy === e.id && "animate-pulse",
         )}
         style={{ borderLeft: `3px solid ${e.masjid?.color ?? "#999"}` }}
         title={`${e.title} · ${e.masjid?.name ?? ""}`}
       >
         <div className="flex items-center justify-between gap-1">
           <span className="text-muted-foreground tabular-nums">{formatTime(e.starts_at)}</span>
-          <Link href={`/admin/talks/${e.id}`} className="text-[10px] text-primary hover:underline" draggable={false}>edit</Link>
         </div>
         {name && !e.speaker_id ? (
           <span className="my-0.5 inline-block max-w-full truncate rounded-full border px-2 py-0.5 text-[11px] font-semibold">{name}</span>
@@ -250,14 +215,14 @@ export function ScheduleBoard({
           <span
             data-name={e.id}
             {...source({ kind: "name", eventId: e.id, speakerId: e.speaker_id!, name })}
-            className="my-0.5 inline-block max-w-full cursor-grab truncate rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground"
+            className="relative z-1 my-0.5 inline-block max-w-full cursor-grab truncate rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground"
           >
             {name}
           </span>
         ) : (
           <span className="my-0.5 inline-block rounded-full border border-dashed px-2 py-0.5 text-[11px] text-muted-foreground">No speaker</span>
         )}
-        <p className="truncate leading-tight">{e.title}</p>
+        <Link href={`${base}talk=${e.id}`} scroll={false} draggable={false} className="block truncate leading-tight font-medium after:absolute after:inset-0 hover:underline">{e.title}</Link>
         {e.status === "held" && <p className="text-[10px] font-semibold text-accent-foreground">Waiting for the masjid</p>}
         {e.masjid && <p className="mt-0.5 wrap-anywhere text-[11px] leading-tight text-muted-foreground">{e.masjid.name}</p>}
       </div>
@@ -273,104 +238,19 @@ export function ScheduleBoard({
         {...target(`slot:${key}`, (x) => x.kind !== "talk", () => dropOnSlot(s))}
         title={s.masjidName || undefined}
         className={cn(
-          "rounded-md border border-dashed border-open-slot-border bg-open-slot p-1 text-open-slot-foreground",
-          over === `slot:${key}` && "ring-2 ring-primary",
-          busy === key && pending && "animate-pulse",
+          "relative rounded-md border border-dashed border-open-slot-border bg-open-slot p-1 text-open-slot-foreground",
+          (over === `slot:${key}` || selected === key) && "ring-2 ring-primary",
+          busy === key && "animate-pulse",
         )}
         style={{ borderLeftColor: s.color, borderLeftStyle: "solid", borderLeftWidth: 3 }}
       >
         <span className="tabular-nums">{formatTime(s.startsAt)}</span>
-        <p className="truncate font-medium leading-tight">{s.label}</p>
+        <Link href={`${base}slot=${s.slotId}&date=${s.date}`} scroll={false} draggable={false} className="block truncate font-medium leading-tight after:absolute after:inset-0 hover:underline">{s.label}</Link>
         {s.masjidName && <p className="mt-0.5 wrap-anywhere text-[11px] leading-tight">{s.masjidName}</p>}
-        <p className="text-[10px] font-semibold">Open — drop a name</p>
+        <p className="text-[10px] font-semibold">Needs a speaker</p>
       </div>
     );
   }
 
-  // ------------------------------------------------------------------ list
-
-  const listDays = days.filter((d) => d >= monthStart && d < monthEnd && byDay.has(d));
-  const list = (
-    <div className="space-y-6">
-      {listDays.length === 0 && <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">Nothing scheduled this month.</p>}
-      {listDays.map((d) => (
-        <section key={d}>
-          <h2 className="mb-2 text-sm font-semibold tracking-wide text-muted-foreground uppercase">
-            {formatDate(d)}
-            {d === today && <span className="ms-2 rounded bg-primary px-1.5 py-0.5 text-[10px] text-primary-foreground">Today</span>}
-          </h2>
-          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-            {byDay.get(d)!.map((item) => {
-              if (item.type === "talk") {
-                const e = item.event;
-                return (
-                  <li key={e.id} data-event={e.id} className={cn("grid gap-2 p-3 sm:grid-cols-[5rem_1fr_14rem_auto] sm:items-center", busy === e.id && pending && "opacity-60", e.status === "cancelled" && "opacity-60")}>
-                    <span className="text-sm font-semibold tabular-nums">{formatTime(e.starts_at)}</span>
-                    <span className="min-w-0">
-                      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <span className="size-2 rounded-full" style={{ background: e.masjid?.color }} />
-                        {e.masjid?.name} · {kindLabel(e.kind)}
-                        {e.status !== "confirmed" && <span className="font-semibold uppercase">· {e.status === "held" ? "waiting for the masjid" : e.status}</span>}
-                      </span>
-                      <span className={cn("block truncate font-medium", e.status === "cancelled" && "line-through")}>{e.title}</span>
-                      {e.topic && <span className="block truncate text-xs text-muted-foreground">{e.topic.title}</span>}
-                    </span>
-                    <select
-                      aria-label={`Speaker for ${e.title}`}
-                      value={e.speaker_id ?? ""}
-                      onChange={(ev) => {
-                        const id = ev.target.value || null;
-                        const label = speakers.find((s) => s.id === id)?.name;
-                        run(e.id, label ? `${label} is now on “${e.title}”` : `Removed the speaker from “${e.title}”`, () => assignSpeaker(e.id, id));
-                      }}
-                      className={cn(selectClass, "w-full", !e.speaker_id && "border-dashed text-muted-foreground")}
-                    >
-                      <option value="">{e.outside_speaker ? `${e.outside_speaker} (booked by the masjid)` : "— No speaker —"}</option>
-                      {speakers.map((s) => (
-                        <option key={s.id} value={s.id}>{s.name}</option>
-                      ))}
-                    </select>
-                    <Link href={`/admin/talks/${e.id}`} className="text-sm text-primary hover:underline">Edit</Link>
-                  </li>
-                );
-              }
-              const s = item.slot;
-              const key = s.slotId + s.date;
-              return (
-                <li key={key} data-slot={key} className={cn("grid gap-2 bg-open-slot p-3 text-open-slot-foreground sm:grid-cols-[5rem_1fr_14rem_auto] sm:items-center", busy === key && pending && "opacity-60")}>
-                  <span className="text-sm font-semibold tabular-nums">{formatTime(s.startsAt)}</span>
-                  <span className="min-w-0">
-                    <span className="flex items-center gap-1.5 text-xs">
-                      <span className="size-2 rounded-full" style={{ background: s.color }} />
-                      {s.masjidName} · recurring slot
-                    </span>
-                    <span className="block font-medium">{s.label} <span className="text-xs font-semibold">— Open</span></span>
-                  </span>
-                  <select
-                    aria-label={`Speaker for ${s.label} on ${s.date}`}
-                    value=""
-                    onChange={(ev) => {
-                      const id = ev.target.value;
-                      if (!id) return;
-                      const label = speakers.find((x) => x.id === id)?.name;
-                      run(key, `${label} is on hold for ${s.label} until the masjid confirms`, () => fillSlot(s.slotId, s.date, id));
-                    }}
-                    className={cn(selectClass, "w-full border-dashed")}
-                  >
-                    <option value="">Assign a speaker…</option>
-                    {speakers.map((x) => (
-                      <option key={x.id} value={x.id}>{x.name}</option>
-                    ))}
-                  </select>
-                  <Link href={`/admin/talks/new?slot=${s.slotId}&date=${s.date}`} className="text-sm text-primary hover:underline">More…</Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-    </div>
-  );
-
-  return view === "calendar" ? calendar : list;
+  return calendar;
 }

@@ -789,7 +789,7 @@ try {
     // A disposable second sign-in keeps logout from invalidating the test's main session.
     sessions.logout = await signIn("organizer", app);
     await openPage(profiles[0], "logout", async (page, context) => {
-      await context.addInitScript(() => localStorage.setItem("masjid-calendar:tour:organizer:v1", "done"));
+      await context.addInitScript(() => localStorage.setItem("masjid-calendar:tour:organizer:v2", "done"));
       await openTalk(page, standard);
       await page.goto(app + "/admin");
       await page.getByRole("button", { name: "Sign out", exact: true }).first().click();

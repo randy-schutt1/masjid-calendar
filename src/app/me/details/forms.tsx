@@ -9,8 +9,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { addTimeOff, removeTimeOff, saveProfile, setMasjid, type Result } from "../speaking-actions";
 
-/** The masjids a speaker is willing to speak at. */
-export function MasjidChoice({ masjids, chosen }: { masjids: { id: string; name: string; city: string | null }[]; chosen: string[] }) {
+type Saved = { ok: boolean; error?: string };
+
+/** The masjids a speaker is willing to speak at. `save` lets an organizer choose for someone. */
+export function MasjidChoice({ masjids, chosen, save = setMasjid }: { masjids: { id: string; name: string; city: string | null }[]; chosen: string[]; save?: (masjidId: string, on: boolean) => Promise<Saved> }) {
   const [, start] = useTransition();
   const [shown, flip] = useOptimistic(chosen, (now: string[], id: string) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]));
   return (
@@ -26,8 +28,8 @@ export function MasjidChoice({ masjids, chosen }: { masjids: { id: string; name:
                 const on = e.target.checked;
                 start(async () => {
                   flip(m.id);
-                  const res = await setMasjid(m.id, on);
-                  if (!res.ok) toast.error(res.error);
+                  const res: Saved = await save(m.id, on);
+                  if (!res.ok) toast.error(res.error ?? "Could not save that.");
                 });
               }}
             />

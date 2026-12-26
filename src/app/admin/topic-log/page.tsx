@@ -12,6 +12,7 @@ export const metadata = { title: "Topic log" };
 export default function TopicLogPage() {
   return (
     <div>
+      <p className="mb-2"><Link href="/admin/settings" className="text-primary hover:underline">← Settings</Link></p>
       <PageHeader
         title="Topic log"
         subtitle={`Every topic chosen for a talk, newest first. Different speakers giving the same or a similar topic at one masjid within ${REPEAT_WINDOW_DAYS} days are called out.`}

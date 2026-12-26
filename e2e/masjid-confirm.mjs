@@ -48,7 +48,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   const desk = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await desk.addCookies(cookies);
-  await desk.addInitScript(() => localStorage.setItem("masjid-calendar:tour:organizer:v1", "done"));
+  await desk.addInitScript(() => localStorage.setItem("masjid-calendar:tour:organizer:v2", "done"));
   const page = await desk.newPage();
   const errors = []; page.on("pageerror", (e) => errors.push(e.message));
   const phone = await browser.newContext({ ...devices["iPhone 15"], defaultBrowserType: undefined });
@@ -60,8 +60,8 @@ try {
   await must(db.from("masjid_people").insert({ masjid_id: other.id, name: "Elsewhere", email: elsewhere }));
   adminId = (await db.auth.admin.createUser({ email: admin, email_confirm: true })).data.user.id;
   await must(db.from("organizers").insert({ user_id: adminId, email: admin, role: "admin" }));
-  await page.goto(url + "/admin/confirmations"); await page.waitForLoadState("networkidle");
-  const row = page.locator("[data-masjid]", { hasText: masjid.name });
+  await page.goto(`${url}/admin/masjids/${masjid.id}`); await page.waitForLoadState("networkidle");
+  const row = page.locator(`[data-masjid="${masjid.id}"]`);
   for (const [name, email, confirms] of [["Br. Contact", contact.toUpperCase(), true], ["Br. Watcher", watcher, false]]) {
     await row.getByLabel("Name").fill(name);
     await row.getByLabel("Email").fill(email);
@@ -76,8 +76,9 @@ try {
 
   // Booking an open slot holds it and asks.
   const month = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 7);
-  await page.goto(`${url}/admin/talks?view=list&month=${month}&masjid=${masjid.id}`);
-  await page.locator("[data-slot]").first().locator("select").selectOption(speaker.id);
+  await page.goto(`${url}/admin/talks?month=${month}&masjid=${masjid.id}`); // the old address
+  await page.locator("li[data-slot]").first().getByRole("link").click();
+  await page.getByRole("button", { name: `Book Speaker ${run}` }).click();
   let held = await until(async () => (await must(db.from("events").select("*").eq("masjid_id", masjid.id)))[0]);
   check("a filled slot is on hold, not confirmed", held?.status === "held", held);
   await page.getByText("is on hold for").first().waitFor();
@@ -90,8 +91,8 @@ try {
   check("whoever confirms is asked once, not also told", mails.filter((m) => m.to[0] === contact).length === 1);
   check("the speaker is told", !!(await mailTo(speakerMail, "On hold")));
   check("only the contact gets the private link", mails.every((m) => m.to[0] === contact || !JSON.stringify(m).includes(link.token)));
-  await page.goto(url + "/admin");
-  check("dashboard lists it as waiting", await page.locator(`[data-waiting="${held.id}"]`).waitFor().then(() => true, () => false));
+  await page.goto(`${url}/admin?show=waiting&month=${month}`);
+  check("the schedule lists it as waiting", await page.locator(`[data-event="${held.id}"]`).waitFor().then(() => true, () => false));
   await shot(page, "dashboard");
 
   // The contact answers from a phone, signed out.
@@ -154,9 +155,10 @@ try {
   check("the calendar shows the masjid's own speaker", await page.getByText("Shaykh Visitor").first().waitFor({ state: "attached" }).then(() => true, () => false));
 
   // Filling a slot where the masjid already has a talk now warns.
-  const slotDate = (await page.goto(`${url}/admin/talks?view=list&month=${month}&masjid=${masjid.id}`), await page.waitForLoadState("networkidle"), await page.locator("[data-slot]").last().getAttribute("data-slot")).slice(36);
+  const slotDate = (await page.goto(`${url}/admin?month=${month}&masjid=${masjid.id}`), await page.waitForLoadState("networkidle"), await page.locator("li[data-slot]").last().getAttribute("data-slot")).slice(36);
   await must(db.from("events").insert({ masjid_id: masjid.id, title: "Funeral", starts_at: `${slotDate}T17:00:00Z`, ends_at: `${slotDate}T20:00:00Z`, status: "confirmed" }));
-  await page.locator("[data-slot]").last().locator("select").selectOption(speaker.id);
+  await page.locator("li[data-slot]").last().getByRole("link").click();
+  await page.getByRole("button", { name: `Book Speaker ${run}` }).click();
   check("filling a slot warns about another talk there", await page.getByText("already has “Funeral” then").waitFor().then(() => true, () => false));
 
   // Reminders.
@@ -205,8 +207,8 @@ try {
   check("a deleted talk comes off", isInvite(about(speakerMail, soon.id).at(-1), "CANCEL", 1));
 
   // An organizer can take the yes by phone.
-  await page.goto(url + "/admin");
-  await page.locator(`[data-waiting="${open.id}"]`).getByRole("button", { name: "They said yes" }).click();
+  await page.goto(`${url}/admin?talk=${open.id}`);
+  await page.locator("[data-panel]").getByRole("button", { name: "They said yes" }).click();
   check("They said yes confirms it", !!(await until(async () => (await event(open.id)).status === "confirmed")));
 
   // Who may do what.

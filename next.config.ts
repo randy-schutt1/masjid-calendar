@@ -10,6 +10,14 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
+  // Organizer pages that moved. Filters in the address come along.
+  redirects: async () =>
+    [
+      ["/admin/talks", "/admin"],
+      ["/admin/availability", "/admin/speakers"],
+      ["/admin/slots", "/admin/masjids"],
+      ["/admin/confirmations", "/admin/masjids"],
+    ].map(([source, destination]) => ({ source, destination, permanent: false })),
   env: { NEXT_PUBLIC_BUILD: build },
   turbopack: {
     rules: {

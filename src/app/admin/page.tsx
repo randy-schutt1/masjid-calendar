@@ -1,71 +1,100 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { EventCard } from "@/components/event-card";
-import { ListSkeleton, PageHeader } from "@/components/page-header";
+import { FilterBar, type FilterDef } from "@/components/filter-bar";
+import { countdown } from "@/components/holiday-banner";
+import { ListSkeleton } from "@/components/page-header";
+import { ScheduleBoard } from "@/components/schedule-board";
 import { buttonVariants } from "@/components/ui/button";
 import { getSession } from "@/lib/auth";
-import { getEvents, getMasjids, getSlots } from "@/lib/data";
-import { siteOrigin } from "@/lib/notify/send";
-import { availableSpeakers, type Availability } from "@/lib/availability";
-import { openOccurrences } from "@/lib/recurrence";
-import { toTopicTalk } from "@/lib/topic-data";
-import { findTopicRepeats, REPEAT_WINDOW_DAYS } from "@/lib/topics";
-import { addDays, dateInZone, formatDate, formatTime, timeInZone, todayInZone } from "@/lib/time";
-
+import { getMasjids, getObservances, KINDS } from "@/lib/data";
+import { one, uuidParam, type SearchParams } from "@/lib/params";
+import { loadSchedule, needsSpeaker, personName } from "@/lib/schedule";
 import { speakingReady, type DateRequest } from "@/lib/speaking";
+import { addDays, addMonths, dateInZone, formatDate, formatTime, isIsoDate, startOfMonth, startOfWeek, timeInZone, todayInZone } from "@/lib/time";
+import { cn } from "@/lib/utils";
 import { DateRequests, type AskedDate } from "./date-requests";
-import { WaitingList, type Waiting } from "./waiting-list";
+import { Panel } from "./schedule/panel";
+import { ScheduleList, type Row } from "./schedule/list";
 
-export const metadata = { title: "Organizer dashboard" };
+export const metadata = { title: "Schedule" };
 
-export default function AdminHome() {
+export default function SchedulePage({ searchParams }: PageProps<"/admin">) {
   return (
-    <div>
-      <PageHeader
-        title="Dashboard"
-        subtitle="What needs attention in the next four weeks."
-        actions={<Link href="/admin/talks/new" data-tour="schedule-talk" className={buttonVariants()}>Schedule a talk</Link>}
-      />
-      <Suspense fallback={<ListSkeleton />}>
-        <Overview />
-      </Suspense>
-    </div>
+    <Suspense fallback={<ListSkeleton rows={6} />}>
+      <Schedule searchParams={searchParams as SearchParams} />
+    </Suspense>
   );
 }
 
-async function Overview() {
+const FILTERS = ["masjid", "speaker", "topic", "kind"] as const;
+const WEEKS_AHEAD = 28;
+
+async function Schedule({ searchParams }: { searchParams: SearchParams }) {
   await connection();
+  const sp = await searchParams;
   const { supabase } = await getSession();
   const today = todayInZone();
-  const to = addDays(today, 28);
-  // Two weeks back too, so a topic repeated soon after a recent talk is caught.
-  const [allEvents, slots, { data: availability }, { data: speakerRows }, { data: requests }, { data: askedRows }, { data: away }] = await Promise.all([
-    getEvents({ from: addDays(today, -REPEAT_WINDOW_DAYS), to: addDays(to, REPEAT_WINDOW_DAYS), includeDrafts: true, includeCancelled: true }, supabase),
-    getSlots(supabase),
-    supabase.from("speaker_availability").select("*"),
-    supabase.from("speakers").select("id,full_name,title").eq("active", true),
-    // Every unanswered booking, however far ahead.
-    supabase
-      .from("booking_requests")
-      .select("last_asked_at, reminders, event:events(id, title, starts_at, speaker_id, masjid:masjids(name, contact_name, contact_phone, link:masjid_links(token)))")
-      .is("answer", null),
-    supabase.from("date_requests").select("*, masjid:masjids(id,name,color), speaker:speakers_public(full_name,title)").in("status", ["pending", "countered"]).order("starts_at"),
-    supabase.from("speaker_time_off").select("speaker_id, starts_on, ends_on").gte("ends_on", today),
-  ]);
+  const calendar = one(sp.view) === "calendar";
+  const monthParam = one(sp.month);
+  const month = monthParam && /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam) ? `${monthParam}-01` : calendar ? startOfMonth(today) : null;
+  const from = month ? (calendar ? startOfWeek(month) : month) : today;
+  const monthEnd = month && addMonths(month, 1);
+  const lastDay = monthEnd && addDays(monthEnd, -1);
+  const to = lastDay ? (calendar ? addDays(startOfWeek(lastDay), 6) : lastDay) : addDays(today, WEEKS_AHEAD);
+  const show = ["open", "waiting", "check"].find((s) => s === one(sp.show)) ?? "all";
+  const by = Object.fromEntries(FILTERS.map((k) => [k, k === "kind" ? one(sp.kind) : uuidParam(sp[k])]));
+
   const ready = await speakingReady();
-  const masjids = ready ? await getMasjids(supabase) : [];
-  const asked: AskedDate[] = ((askedRows ?? []) as DateRequest[])
+  const [{ events: all, open: allOpen, problems }, masjids, { data: speakerRows }, { data: topics }, { data: askedRows }, holidays] = await Promise.all([
+    loadSchedule(from, to),
+    getMasjids(supabase),
+    supabase.from("speakers").select("id, full_name, title").eq("active", true).order("full_name"),
+    supabase.from("topics").select("id, title").order("title"),
+    ready
+      ? supabase.from("date_requests").select("*, masjid:masjids(id,name,color), speaker:speakers_public(full_name,title)").in("status", ["pending", "countered"]).order("starts_at")
+      : Promise.resolve({ data: [] }),
+    getObservances(calendar ? from : today, calendar ? to : addDays(today, 90), supabase),
+  ]);
+
+  const events = all.filter((e) => (!by.masjid || e.masjid_id === by.masjid) && (!by.speaker || e.speaker_id === by.speaker) && (!by.topic || e.topic_id === by.topic) && (!by.kind || e.kind === by.kind));
+  const open = by.speaker || by.topic ? [] : allOpen.filter((o) => (!by.masjid || o.masjidId === by.masjid) && (!by.kind || o.kind === by.kind));
+  const upcoming = events.filter((e) => dateInZone(new Date(e.starts_at)) >= today);
+  const count = {
+    open: open.length + upcoming.filter(needsSpeaker).length,
+    waiting: upcoming.filter((e) => e.status === "held" && !needsSpeaker(e)).length,
+    check: upcoming.filter((e) => problems.has(e.id)).length,
+  };
+  const shownEvents = events.filter((e) => show === "all" || (show === "open" ? needsSpeaker(e) : show === "waiting" ? e.status === "held" && !needsSpeaker(e) : problems.has(e.id)));
+  const shownOpen = show === "all" || show === "open" ? open : [];
+
+  // Addresses: everything chosen so far stays, except what is open beside the list.
+  const keep = new URLSearchParams();
+  if (calendar) keep.set("view", "calendar");
+  if (month) keep.set("month", month.slice(0, 7));
+  if (show !== "all") keep.set("show", show);
+  for (const k of FILTERS) if (by[k]) keep.set(k, by[k]!);
+  const href = (patch: Record<string, string | null> = {}) => {
+    const p = new URLSearchParams(keep);
+    for (const [k, v] of Object.entries(patch)) if (v) p.set(k, v); else p.delete(k);
+    return p.size ? `/admin?${p}` : "/admin";
+  };
+  const base = keep.size ? `/admin?${keep}&` : "/admin?";
+
+  const talkId = uuidParam(sp.talk), slotId = uuidParam(sp.slot), date = one(sp.date);
+  const selected = talkId ?? (slotId && isIsoDate(date) ? slotId + date : undefined);
+
+  const requests: AskedDate[] = ((askedRows ?? []) as DateRequest[])
     .filter((r) => dateInZone(new Date(r.starts_at)) >= today)
     .map((r) => {
-      const date = dateInZone(new Date(r.starts_at));
+      const day = dateInZone(new Date(r.starts_at));
       return {
         id: r.id,
-        speaker: [r.speaker?.title, r.speaker?.full_name].filter(Boolean).join(" "),
+        speaker: r.speaker ? personName(r.speaker) : "",
         masjidId: r.masjid_id,
         masjid: r.masjid?.name ?? "",
-        when: `${formatDate(date, { weekday: "short", month: "short", day: "numeric" })}, ${formatTime(r.starts_at)} – ${formatTime(r.ends_at)}`,
-        date,
+        when: `${formatDate(day, { weekday: "short", month: "short", day: "numeric" })}, ${formatTime(r.starts_at)} – ${formatTime(r.ends_at)}`,
+        date: day,
         start: timeInZone(new Date(r.starts_at)),
         end: timeInZone(new Date(r.ends_at)),
         topic: r.topic,
@@ -73,186 +102,103 @@ async function Overview() {
         suggested: r.status === "countered",
       };
     });
-  const events = allEvents.filter((e) => {
-    const d = dateInZone(new Date(e.starts_at));
-    return d >= today && d <= to;
-  });
-  const repeats = findTopicRepeats(allEvents.map(toTopicTalk)).filter((r) => (r.a.date >= today && r.a.date <= to) || (r.b.date >= today && r.b.date <= to));
-  const speakerName = (id: string) => {
-    const s = speakerRows?.find((x) => x.id === id);
-    return s ? [s.title, s.full_name].filter(Boolean).join(" ") : null;
-  };
-  const freeFor = (masjidId: string, date: string, startsAt: Date, durationMin: number) =>
-    availableSpeakers((availability ?? []) as Availability[], masjidId, date, timeInZone(startsAt), durationMin)
-      .filter((a) => !(away ?? []).some((t) => t.speaker_id === a.speaker_id && t.starts_on <= date && date <= t.ends_on))
-      .filter((a) => {
-        // Not if they're already speaking somewhere then.
-        const end = startsAt.getTime() + durationMin * 60_000;
-        return !events.some((e) => e.speaker_id === a.speaker_id && e.status !== "cancelled" && new Date(e.starts_at).getTime() < end && new Date(e.ends_at).getTime() > startsAt.getTime());
-      })
-      .flatMap((a) => {
-        const name = speakerName(a.speaker_id);
-        return name ? [{ id: a.speaker_id, name, preferred: a.preference === "preferred" }] : [];
-      });
-  const open = openOccurrences(slots.filter((s) => s.active), events, today, to);
-  const masjidOf = (id: string) => slots.find((s) => s.masjid_id === id)?.masjid;
-  const drafts = events.filter((e) => e.status === "draft");
-  const noSpeaker = events.filter((e) => !e.speaker_id && !e.outside_speaker && e.status !== "cancelled");
 
-  // Overlaps among the scheduled talks (same speaker, or same masjid).
-  const live = events.filter((e) => e.status !== "cancelled");
-  const clashes: [typeof live[number], typeof live[number]][] = [];
-  for (let i = 0; i < live.length; i++)
-    for (let j = i + 1; j < live.length; j++) {
-      const a = live[i], b = live[j];
-      if (new Date(b.starts_at) >= new Date(a.ends_at)) continue;
-      if (new Date(a.starts_at) >= new Date(b.ends_at)) continue;
-      if ((a.speaker_id && a.speaker_id === b.speaker_id) || a.masjid_id === b.masjid_id) clashes.push([a, b]);
-    }
-
-  type Request = {
-    last_asked_at: string | null;
-    reminders: number;
-    event: { id: string; title: string; starts_at: string; speaker_id: string | null; masjid: { name: string; contact_name: string | null; contact_phone: string | null; link: { token: string } | null } };
-  };
-  const waiting: Waiting[] = ((requests ?? []) as unknown as Request[])
-    .filter((q) => dateInZone(new Date(q.event.starts_at)) >= today)
-    .sort((a, b) => a.event.starts_at.localeCompare(b.event.starts_at))
-    .map(({ last_asked_at, reminders, event: e }) => ({
-      id: e.id,
-      when: `${formatDate(dateInZone(new Date(e.starts_at)), { weekday: "short", month: "short", day: "numeric" })}, ${formatTime(e.starts_at)}`,
-      speaker: (e.speaker_id && speakerName(e.speaker_id)) || "No speaker yet",
-      title: e.title,
-      masjid: e.masjid.name,
-      contact: [e.masjid.contact_name, e.masjid.contact_phone].filter(Boolean).join(", "),
-      asked: last_asked_at
-        ? `${reminders ? "Last reminded" : "Asked"} ${formatDate(dateInZone(new Date(last_asked_at)), { month: "short", day: "numeric" })}`
-        : "Not asked by email: nobody there is set to confirm",
-      url: e.masjid.link ? `${siteOrigin()}/reply/${e.masjid.link.token}` : null,
-    }));
-
-  const stats = [
-    { label: "Talks scheduled", value: live.length },
-    { label: "Open slots", value: open.length, warn: open.length > 0 },
-    { label: "Need a speaker", value: noSpeaker.length, warn: noSpeaker.length > 0 },
-    { label: "Double-bookings", value: clashes.length, warn: clashes.length > 0 },
-    { label: "Repeated topics", value: repeats.length, warn: repeats.length > 0 },
+  const speakers = (speakerRows ?? []).map((s) => ({ id: s.id as string, name: personName(s) }));
+  const filters: FilterDef[] = [
+    { name: "masjid", label: "Masjids", options: masjids.map((m) => ({ value: m.id, label: m.name })) },
+    { name: "speaker", label: "Speakers", options: speakers.map((s) => ({ value: s.id, label: s.name })) },
+    { name: "topic", label: "Topics", options: (topics ?? []).map((t) => ({ value: t.id, label: t.title })) },
+    { name: "kind", label: "Types", options: KINDS },
   ];
+  const filtered = FILTERS.filter((k) => by[k]).length;
+  const chip = (value: string, label: string) => (
+    <Link
+      href={href({ show: value === "all" ? null : value })}
+      scroll={false}
+      aria-current={show === value ? "true" : undefined}
+      className={cn("inline-flex min-h-10 items-center rounded-full border bg-card px-4 text-sm font-medium hover:bg-muted", show === value && "border-primary bg-primary text-primary-foreground hover:bg-primary")}
+    >
+      {label}
+    </Link>
+  );
+  const next = holidays.find((h) => h.end >= today && h.major) ?? holidays.find((h) => h.end >= today);
+  const monthName = month && formatDate(month, { month: "long", year: "numeric" });
+  const needs = count.open === 0 ? "Every date has a speaker" : count.open === 1 ? "1 date needs a speaker" : `${count.open} dates need a speaker`;
+
+  const rows: Row[] = [
+    ...shownEvents.map((event) => ({ event, at: event.starts_at, problems: problems.get(event.id) ?? [] })),
+    ...shownOpen.map((slot) => ({ slot, at: slot.startsAt })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
 
   return (
-    <div className="space-y-8">
-      <div data-tour="dashboard-stats" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {stats.map((s) => (
-          <div key={s.label} className={`rounded-xl border bg-card p-4 ${s.warn ? "border-gold/60 bg-gold-soft/60" : ""}`}>
-            <p className="text-3xl font-semibold tabular-nums">{s.value}</p>
-            <p className="text-sm text-muted-foreground">{s.label}</p>
+    <div className={cn(selected && "lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-8")}>
+      <div className="min-w-0 space-y-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="font-heading text-3xl font-semibold tracking-tight sm:text-4xl">{needs}</h1>
+            <p className="mt-1 text-muted-foreground">
+              {monthName ?? "The next four weeks"}
+              {!month && next && <> · {next.name}: {countdown(today, next).toLowerCase()}</>}
+            </p>
           </div>
-        ))}
+          <div className="flex flex-wrap gap-2">
+            <Link href={href({ view: calendar ? null : "calendar", month: null })} className={buttonVariants({ variant: "outline", className: "h-10 px-4" })}>{calendar ? "See as a list" : "See the month"}</Link>
+            <Link href="/admin/talks/new" data-tour="schedule-talk" className={buttonVariants({ className: "h-10 px-4" })}>Add a talk</Link>
+          </div>
+        </div>
+
+        <div data-tour="schedule-filters" className="flex flex-wrap items-center gap-2">
+          {chip("all", "All dates")}
+          {chip("open", `Needs a speaker · ${count.open}`)}
+          {chip("waiting", `Waiting for masjid · ${count.waiting}`)}
+          {(count.check > 0 || show === "check") && chip("check", `Worth a look · ${count.check}`)}
+          <details open={filtered > 0} className="group open:basis-full">
+            <summary className="flex min-h-10 cursor-pointer items-center px-2 text-sm font-medium text-primary underline-offset-3 hover:underline">Filter{filtered > 0 && ` · ${filtered}`}</summary>
+            <FilterBar filters={filters} />
+          </details>
+        </div>
+        {month && (
+          <div className="flex items-center gap-2">
+            <Link href={href({ month: addMonths(month, -1).slice(0, 7) })} className={buttonVariants({ variant: "outline", className: "size-10" })} aria-label="Previous month">←</Link>
+            <Link href={href({ month: addMonths(month, 1).slice(0, 7) })} className={buttonVariants({ variant: "outline", className: "size-10" })} aria-label="Next month">→</Link>
+            {month !== startOfMonth(today) && <Link href={href({ month: startOfMonth(today).slice(0, 7) })} className={buttonVariants({ variant: "outline", className: "h-10 px-4" })}>This month</Link>}
+          </div>
+        )}
+        {one(sp.deleted) && <p className="rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground">Deleted.</p>}
+        {speakers.length === 0 && <p className="rounded-lg bg-gold-soft px-3 py-2 text-sm text-accent-foreground">Start by <Link href="/admin/speakers/new" className="underline">adding a speaker</Link>.</p>}
+
+        {requests.length > 0 && show === "all" && !calendar && (
+          <section>
+            <h2 className="mb-2 font-semibold">Speakers asking for dates</h2>
+            <DateRequests items={requests} masjids={masjids.map((m) => ({ value: m.id, label: m.name }))} today={today} />
+          </section>
+        )}
+
+        <div data-tour="schedule-list">
+          {calendar ? (
+            <ScheduleBoard
+              days={Array.from({ length: Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1 }, (_, i) => addDays(from, i))}
+              monthStart={month!}
+              monthEnd={monthEnd!}
+              today={today}
+              events={shownEvents}
+              open={shownOpen}
+              speakers={speakers}
+              holidays={Object.fromEntries(holidays.map((h) => [h.start, h.name]))}
+              selected={selected}
+              base={base}
+            />
+          ) : (
+            <ScheduleList rows={rows} today={today} month={monthName} selected={selected} base={base} />
+          )}
+        </div>
+        {!calendar && !month && <p className="text-sm text-muted-foreground">Looking for another date? <Link href={href({ view: "calendar" })} className="text-primary underline underline-offset-3">See the month</Link></p>}
       </div>
 
-      {asked.length > 0 && (
-        <section>
-          <h2 className="mb-2 font-semibold">Speakers asking for dates</h2>
-          <DateRequests items={asked} masjids={masjids.map((m) => ({ value: m.id, label: m.name }))} today={today} />
-        </section>
-      )}
-
-      {waiting.length > 0 && (
-        <section>
-          <h2 className="mb-2 font-semibold">Waiting for the masjid</h2>
-          <WaitingList items={waiting} />
-        </section>
-      )}
-
-      {clashes.length > 0 && (
-        <section>
-          <h2 className="mb-2 font-semibold text-destructive">Double-bookings</h2>
-          <ul className="space-y-2 text-sm">
-            {clashes.map(([a, b]) => (
-              <li key={a.id + b.id} className="rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-                <Link className="font-medium hover:underline" href={`/admin/talks/${a.id}`}>{a.title}</Link> and{" "}
-                <Link className="font-medium hover:underline" href={`/admin/talks/${b.id}`}>{b.title}</Link> overlap —{" "}
-                {a.speaker_id && a.speaker_id === b.speaker_id ? `${a.speaker?.full_name} is booked twice` : `both at ${a.masjid?.name}`},{" "}
-                {formatDate(dateInZone(new Date(a.starts_at)), { weekday: "short", month: "short", day: "numeric" })}.
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {repeats.length > 0 && (
-        <section>
-          <h2 className="mb-2 font-semibold text-accent-foreground">Repeated topics</h2>
-          <ul className="space-y-2 text-sm">
-            {repeats.map((r) => (
-              <li key={r.a.id + r.b.id} className="rounded-lg border border-gold bg-gold-soft p-3 text-accent-foreground">
-                <span className="font-medium">{r.a.note.masjid}</span> has {r.match === "same" ? "the same topic" : "similar topics"} from two speakers{" "}
-                {r.daysApart} day{r.daysApart === 1 ? "" : "s"} apart: {r.a.note.speaker} —{" "}
-                <Link className="font-medium underline" href={`/admin/talks/${r.a.id}`}>“{r.a.topic_title}”</Link> (
-                {formatDate(r.a.date, { weekday: "short", month: "short", day: "numeric" })}) and {r.b.note.speaker} —{" "}
-                <Link className="font-medium underline" href={`/admin/talks/${r.b.id}`}>“{r.b.topic_title}”</Link> (
-                {formatDate(r.b.date, { weekday: "short", month: "short", day: "numeric" })}).
-              </li>
-            ))}
-          </ul>
-          <p className="mt-1 text-xs text-muted-foreground">
-            <Link href="/admin/topic-log" className="underline">See every topic in the topic log</Link>
-          </p>
-        </section>
-      )}
-
-      <section data-tour="open-slots">
-        <h2 className="mb-2 font-semibold">Open slots</h2>
-        {open.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Every recurring slot has a speaker for the next four weeks.</p>
-        ) : (
-          <ul className="divide-y rounded-xl border bg-card">
-            {open.map((o) => {
-              const m = masjidOf(o.slot.masjid_id);
-              const free = freeFor(o.slot.masjid_id, o.date, o.startsAt, o.slot.duration_min);
-              return (
-                <li key={o.slot.id + o.date} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="size-2.5 rounded-full" style={{ background: m?.color }} />
-                    <span className="w-28 font-medium">{formatDate(o.date, { weekday: "short", month: "short", day: "numeric" })}</span>
-                    <span className="tabular-nums text-muted-foreground">{formatTime(o.startsAt)}</span>
-                    <span>{o.slot.label} · {m?.name}</span>
-                    <span className="basis-full text-xs text-muted-foreground sm:ms-30">
-                      {free.length ? (
-                        <>
-                          Available:{" "}
-                          {free.map((f, i) => (
-                            <span key={f.id}>
-                              {i > 0 && ", "}
-                              <Link className="text-primary hover:underline" href={`/admin/talks/new?slot=${o.slot.id}&date=${o.date}&speaker=${f.id}`}>{f.name}</Link>
-                              {!f.preferred && " (if needed)"}
-                            </span>
-                          ))}
-                        </>
-                      ) : (
-                        "No speaker has said they’re free then."
-                      )}
-                    </span>
-                  </span>
-                  <Link href={`/admin/talks/new?slot=${o.slot.id}&date=${o.date}`} className={buttonVariants({ size: "sm", variant: "outline" })}>
-                    Assign speaker
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      {(drafts.length > 0 || noSpeaker.length > 0) && (
-        <section>
-          <h2 className="mb-2 font-semibold">Unfinished talks</h2>
-          <div className="space-y-2">
-            {[...new Map([...drafts, ...noSpeaker].map((e) => [e.id, e])).values()].map((e) => (
-              <EventCard key={e.id} event={e} showDate editHref={`/admin/talks/${e.id}`} />
-            ))}
-          </div>
-        </section>
+      {selected && (
+        <Suspense key={selected} fallback={<div className="hidden lg:block"><ListSkeleton rows={3} /></div>}>
+          <Panel talkId={talkId} slotId={slotId} date={date} change={one(sp.change) === "1"} close={href()} base={base} />
+        </Suspense>
       )}
     </div>
   );

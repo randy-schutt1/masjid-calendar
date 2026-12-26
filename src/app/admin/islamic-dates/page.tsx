@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { ListSkeleton, PageHeader } from "@/components/page-header";
@@ -12,6 +13,7 @@ export const metadata = { title: "Islamic dates" };
 export default function IslamicDatesAdmin() {
   return (
     <div className="max-w-4xl">
+      <p className="mb-2"><Link href="/admin/settings" className="text-primary hover:underline">← Settings</Link></p>
       <PageHeader
         title="Islamic dates"
         subtitle="Dates are calculated from the Umm al-Qura calendar. When the moon sighting your community follows is announced, shift the date here and mark it confirmed."
