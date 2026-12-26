@@ -9,7 +9,7 @@ export type RegisterState = { error?: string };
 
 const MESSAGES: Record<string, string> = {
   sign_in: "Please sign in first.",
-  bad_link: "This link no longer works. Ask the organizers for a new one.",
+  bad_link: "This link no longer works. Ask the admins for a new one.",
   has_profile: "This address already belongs to a speaker. Sign in with another one below.",
 };
 

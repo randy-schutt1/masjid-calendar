@@ -177,9 +177,9 @@ try {
   await A.goto(url + "/me"); await A.waitForLoadState("networkidle");
   await A.getByRole("button", { name: "Ask for a different date" }).click();
   await A.getByLabel("Masjid", { exact: true }).selectOption(masjid.id); await A.getByLabel("Date", { exact: true }).fill(wishDay); await A.getByLabel("From", { exact: true }).fill("06:00"); await A.getByLabel("Until", { exact: true }).fill("06:45");
-  await A.getByLabel("Topic (optional)").fill(`Gratitude ${run}`); await A.getByLabel("Note for the organizers (optional)").fill("After Fajr works best");
-  await A.getByRole("button", { name: "Ask the organizers" }).click();
-  check("a request waits for an organizer", await seen(A.getByText("Waiting for an organizer")));
+  await A.getByLabel("Topic (optional)").fill(`Gratitude ${run}`); await A.getByLabel("Note for the admins (optional)").fill("After Fajr works best");
+  await A.getByRole("button", { name: "Ask the admins" }).click();
+  check("a request waits for an organizer", await seen(A.getByText("Waiting for an admin")));
   const req = await must(db.from("date_requests").select("*").eq("speaker_id", idA).single());
   await O.goto(url + "/admin"); await O.waitForLoadState("networkidle");
   const asked = O.locator(`[data-asked="${req.id}"]`);

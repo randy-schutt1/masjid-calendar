@@ -29,7 +29,7 @@ async function Register({ params }: { params: Promise<{ token: string }> }) {
     return (
       <>
         <h1 className="font-heading text-2xl font-semibold">This link no longer works</h1>
-        <p className="mt-2 text-muted-foreground">If you already registered, just <a href="/login" className="underline underline-offset-4">sign in</a>. Otherwise ask the calendar’s organizers for help.</p>
+        <p className="mt-2 text-muted-foreground">If you already registered, just <a href="/login" className="underline underline-offset-4">sign in</a>. Otherwise ask the calendar’s admins for help.</p>
       </>
     );
   }

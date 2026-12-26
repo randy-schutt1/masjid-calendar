@@ -13,14 +13,14 @@ const EVERYONE: Item[] = [
   { title: "All talks", href: "/", body: "Every talk across every masjid, coming up or past, and the dates that still need a speaker, with the next Islamic date on top. Use the filters to narrow it by masjid, speaker, topic or type." },
   { title: "Calendar", href: "/calendar", body: "The same talks as a month you can page through." },
   { title: "Masjids, Speakers, Series", href: "/masjids", body: "Browse by place, by person, or by a run of talks on one subject. Each page lists what’s coming up." },
-  { title: "Speeches", href: "/speeches", body: "Speeches our speakers have stored, to download or reuse. A speaker can keep one private; then only they and the organizers can open it." },
-  { title: "Islamic dates", href: "/holidays", body: "Ramadan, the Eids, Ashura and more, from the Umm al-Qura calendar. Organizers confirm each date once the moon is sighted." },
+  { title: "Speeches", href: "/speeches", body: "Speeches our speakers have stored, to download or reuse. A speaker can keep one private; then only they and the admins can open it." },
+  { title: "Islamic dates", href: "/holidays", body: "Ramadan, the Eids, Ashura and more, from the Umm al-Qura calendar. Admins confirm each date once the moon is sighted." },
   { title: "Add to your calendar", href: "/subscribe", body: "Subscribe once to your private feed — everything, Islamic dates only, or one masjid — and new talks appear in Apple Calendar, Google Calendar or Outlook by themselves. The link is yours alone; don’t share it." },
 ];
 
 const SPEAKERS: Item[] = [
-  { title: "My talks", href: "/me", body: "Your bookings. Say you’ll be there, or give the date back if you can’t make it: the organizers are told and the date opens for another speaker." },
-  { title: "Speakers needed", body: "Dates with no speaker at the masjids you chose. The first to press “I’ll take it” gets the date, and the masjid then confirms it. For any other day, ask the organizers: they approve it, suggest another date, or say no." },
+  { title: "My talks", href: "/me", body: "Your bookings. Say you’ll be there, or give the date back if you can’t make it: the admins are told and the date opens for another speaker." },
+  { title: "Speakers needed", body: "Dates with no speaker at the masjids you chose. The first to press “I’ll take it” gets the date, and the masjid then confirms it. For any other day, ask the admins: they approve it, suggest another date, or say no." },
   { title: "My details", href: "/me/details", body: "The masjids you’re willing to speak at, the days you’re away, the times that suit you, and your profile. You get an email when one of your masjids needs a speaker; you can turn that off here." },
   { title: "Your speeches", body: "Add your speech to a talk as a PDF, Word or text file, or paste it. Other speakers can reuse it unless you untick that." },
   { title: "Choosing topics", body: "Each talk you’re booked for has a topic picker. Choose an existing topic or type a new one. If another speaker has a similar topic at the same masjid within two weeks, you’ll see a note so you can pick something else." },
@@ -29,7 +29,7 @@ const SPEAKERS: Item[] = [
 
 const LEADERS: Item[] = [
   { title: "Your masjid", href: "/my-masjid", body: "Every date at your masjid: who is confirmed, what is waiting, and which dates still need a speaker. You get the same news by email, and confirmed talks go on your calendar." },
-  { title: "Answering", body: "When someone would like to speak, press Confirm, or We already have someone and give their name. If you don’t see those buttons, someone else at your masjid confirms; the organizers can change that." },
+  { title: "Answering", body: "When someone would like to speak, press Confirm, or We already have someone and give their name. If you don’t see those buttons, someone else at your masjid confirms; the admins can change that." },
   { title: "Booked someone yourselves?", body: "Add them and the date, and nobody else is booked for it." },
   { title: "Invite a speaker", body: "Add their name and email, and they’re sent the app link. They can then take open dates." },
 ];
@@ -40,7 +40,7 @@ const ORGANIZERS: Item[] = [
   { title: "Speakers asking for dates", href: "/admin", body: "A speaker can ask for a date that isn’t open. Approve it, suggest another date, or say no, at the top of the schedule. An approved date is on hold until the masjid confirms." },
   { title: "Speakers", href: "/admin/speakers", body: "Each speaker’s contact details, free times, masjids and topics on one page. Put their email there and they can sign in with it. Changing the email unlinks the old sign-in." },
   { title: "Masjids and weekly times", href: "/admin/masjids", body: "Each masjid’s people, address and weekly times, like a Friday khutbah. A weekly time shows on the schedule as needing a speaker until someone is booked for that date, or the masjid fills it itself." },
-  { title: "People", href: "/admin/people", body: "Everyone who can sign in, and what they are here: organizer, speaker, or masjid leader. Invite someone and they’re sent the app link, which is the same for everyone. Only admins can invite and remove organizers." },
+  { title: "People", href: "/admin/people", body: "Anyone who signs in with the app link comes in as a speaker, and shows here as new. Tell the calendar if they were already on it under another profile. To make someone an admin, pick it in the menu under their name. Admins run the schedule; an owner also picks the admins." },
   { title: "Settings", href: "/admin/settings", body: "Topics, series and the topic log. Islamic dates, which you can move by a day or two once the moon is sighted. The emails about open dates, and how early they go out." },
 ];
 
@@ -49,7 +49,7 @@ export default function GuidePage() {
     <div className="max-w-3xl">
       <PageHeader
         title="How the calendar works"
-        subtitle="Who speaks, where, when, and on what — across our masjids. Only people the organizers have added can sign in."
+        subtitle="Who speaks, where, when, and on what — across our masjids. Sign in with your email to see it."
         actions={<Suspense><TourButton /></Suspense>}
       />
       <Suspense fallback={<ListSkeleton rows={3} />}>
@@ -70,7 +70,7 @@ async function Sections() {
   const [role, masjids] = await Promise.all([viewerRole(), getMyMasjids()]);
   return (
     <div className="space-y-10">
-      {role === "organizer" && <Section title="For organizers" items={ORGANIZERS} />}
+      {role === "organizer" && <Section title="For admins" items={ORGANIZERS} />}
       {role === "speaker" && <Section title="For speakers" items={SPEAKERS} />}
       {masjids.length > 0 && <Section title="For your masjid" items={LEADERS} />}
       {role !== "leader" && <Section title="For everyone" items={EVERYONE} />}
@@ -82,7 +82,7 @@ async function Sections() {
         />
       )}
       <p className="text-sm text-muted-foreground">
-        Someone can’t sign in? An organizer has to add their email first, under Settings, People.
+        Someone new? Send them this site’s address. They sign in with their email, give their name, and they’re in.
       </p>
     </div>
   );

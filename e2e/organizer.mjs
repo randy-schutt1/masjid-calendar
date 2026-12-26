@@ -51,7 +51,7 @@ try {
 
   // Four places, and the old addresses still work.
   await go(page, "/admin");
-  check("the menu has four places", (await page.locator('[data-tour="admin-nav"] a').allTextContents()).join() === "Schedule,Speakers,Masjids,Settings");
+  check("the menu has five places", (await page.locator('[data-tour="admin-nav"] a').allTextContents()).join() === "Schedule,Speakers,Masjids,People,Settings");
   for (const [from, to] of [["/admin/talks?view=calendar", "/admin?view=calendar"], ["/admin/availability", "/admin/speakers"], ["/admin/slots", "/admin/masjids"], ["/admin/confirmations", "/admin/masjids"]]) {
     const r = await fetch(url + from, { redirect: "manual", headers: { cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; ") } });
     check(`${from} leads to ${to}`, r.headers.get("location")?.endsWith(to), r.headers.get("location"));
@@ -138,7 +138,7 @@ try {
   await page.getByText("Add a time").click(); await page.getByLabel("Day").selectOption("2"); await page.getByRole("button", { name: "Add availability" }).click();
   check("and add a free time for them", await until(async () => (await must(db.from("speaker_availability").select("*").eq("speaker_id", free.id).eq("weekday", 2))).length === 1));
   await shot(page, "speaker", true);
-  await page.getByLabel("Phone (organizers only)").fill("555-0199"); await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByLabel("Phone (admins only)").fill("555-0199"); await page.getByRole("button", { name: "Save changes" }).click();
   check("saving stays on their page", (await seen(page.getByText("Saved."))) && page.url().includes(free.id));
 
   // Masjids and their weekly times.

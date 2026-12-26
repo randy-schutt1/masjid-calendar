@@ -6,6 +6,8 @@ export type Access = {
   signedIn: boolean;
   organizer: "organizer" | "admin" | null;
   speaker: { id: string } | null;
+  /** Let themselves in, and no organizer has looked yet. */
+  isNew: boolean;
   masjids: { id: string; name: string; confirms: boolean }[];
 };
 
@@ -13,7 +15,7 @@ export type AccessRows = {
   organizers: { email: string; role: "organizer" | "admin"; display_name: string | null }[];
   invites: { email: string; role: "organizer" | "admin" }[];
   /** Active speakers; one without an email can't sign in and is left out. */
-  speakers: { id: string; full_name: string; title: string | null; email: string | null; user_id: string | null }[];
+  speakers: { id: string; full_name: string; title: string | null; email: string | null; user_id: string | null; joined_at?: string | null }[];
   people: { name: string; email: string; confirms: boolean; signed_in_at?: string | null; masjid: { id: string; name: string } | null }[];
 };
 
@@ -21,7 +23,7 @@ export function everyone({ organizers, invites, speakers, people }: AccessRows):
   const all = new Map<string, Access>();
   const at = (address: string) => {
     const email = address.trim().toLowerCase();
-    const found = all.get(email) ?? { email, name: "", signedIn: false, organizer: null, speaker: null, masjids: [] };
+    const found = all.get(email) ?? { email, name: "", signedIn: false, organizer: null, speaker: null, isNew: false, masjids: [] };
     all.set(email, found);
     return found;
   };
@@ -31,6 +33,7 @@ export function everyone({ organizers, invites, speakers, people }: AccessRows):
     p.name ||= [s.title, s.full_name].filter(Boolean).join(" ");
     p.speaker ??= { id: s.id };
     p.signedIn ||= !!s.user_id;
+    p.isNew ||= !!s.joined_at;
   }
   for (const m of people) {
     const p = at(m.email);

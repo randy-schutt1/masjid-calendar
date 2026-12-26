@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 ## [Unreleased]
 
 ### Changed
+- Anyone who signs in gets in: they give their name once and are a speaker. Organizers are emailed, see a notice on the Schedule, and can match the person to a profile that was here already. It can be turned off on People. Needs `20261226050000_open_sign_in.sql` before the merge.
+- People is its own tab. Every person has one role menu, their masjids, and Remove.
+- The roles are called Speaker, Admin (was Organizer) and Owner (was Admin). "My account" is "Admin view" for admins.
+- `npm run test:join` (44 checks).
 - One app link for everyone. A masjid's people sign in with the address on their masjid's list and see only their own masjid (`/my-masjid`): confirm, say they have someone, fill a date, see open dates, or invite a speaker. The private link per masjid is gone; old ones lead to the sign-in.
 - Settings has People in place of Organizers: everyone who can sign in, what they are here, and one form to invite a speaker, a masjid leader or an organizer. Adding someone sends them the app link.
 - Needs `20261226030000_one_app_link.sql` before the merge and `20261226040000_retire_masjid_links.sql` after the new version is live.

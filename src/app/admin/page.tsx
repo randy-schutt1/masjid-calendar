@@ -46,7 +46,7 @@ async function Schedule({ searchParams }: { searchParams: SearchParams }) {
   const by = Object.fromEntries(FILTERS.map((k) => [k, k === "kind" ? one(sp.kind) : uuidParam(sp[k])]));
 
   const ready = await speakingReady();
-  const [{ events: all, open: allOpen, problems }, masjids, { data: speakerRows }, { data: topics }, { data: askedRows }, holidays] = await Promise.all([
+  const [{ events: all, open: allOpen, problems }, masjids, { data: speakerRows }, { data: topics }, { data: askedRows }, holidays, { data: joined }] = await Promise.all([
     loadSchedule(from, to),
     getMasjids(supabase),
     supabase.from("speakers").select("id, full_name, title").eq("active", true).order("full_name"),
@@ -55,6 +55,7 @@ async function Schedule({ searchParams }: { searchParams: SearchParams }) {
       ? supabase.from("date_requests").select("*, masjid:masjids(id,name,color), speaker:speakers_public(full_name,title)").in("status", ["pending", "countered"]).order("starts_at")
       : Promise.resolve({ data: [] }),
     getObservances(calendar ? from : today, calendar ? to : addDays(today, 90), supabase),
+    supabase.from("speakers").select("full_name, title").eq("active", true).not("joined_at", "is", null).order("joined_at"),
   ]);
 
   const events = all.filter((e) => (!by.masjid || e.masjid_id === by.masjid) && (!by.speaker || e.speaker_id === by.speaker) && (!by.topic || e.topic_id === by.topic) && (!by.kind || e.kind === by.kind));
@@ -146,6 +147,13 @@ async function Schedule({ searchParams }: { searchParams: SearchParams }) {
             <Link href="/admin/talks/new" data-tour="schedule-talk" className={buttonVariants({ className: "h-10 px-4" })}>Add a talk</Link>
           </div>
         </div>
+
+        {!!joined?.length && (
+          <Link href="/admin/people" className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-gold bg-card px-4 py-3 hover:bg-muted">
+            <span><strong>{joined.length === 1 ? personName(joined[0]) : `${joined.length} new people`}</strong> signed in for the first time</span>
+            <span className="shrink-0 font-medium text-primary">{joined.length === 1 ? "See who it is" : "See who they are"}</span>
+          </Link>
+        )}
 
         <div data-tour="schedule-filters" className="flex flex-wrap items-center gap-2">
           {chip("all", "All dates")}

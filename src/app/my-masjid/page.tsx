@@ -40,7 +40,7 @@ async function MyMasjid({ searchParams }: { searchParams: SearchParams }) {
       <div className="mx-auto mt-6 max-w-md rounded-2xl border bg-card p-6 text-center">
         <h1 className="font-heading text-2xl font-semibold">You’re not on a masjid’s list</h1>
         <p className="mt-2 text-muted-foreground">
-          You’re signed in as <strong className="text-foreground">{email}</strong>. Ask the organizers to add this address to your masjid’s people.
+          You’re signed in as <strong className="text-foreground">{email}</strong>. Ask the admins to add this address to your masjid’s people.
         </p>
       </div>
     );
@@ -127,7 +127,7 @@ async function MyMasjid({ searchParams }: { searchParams: SearchParams }) {
 
           <section className="space-y-3">
             <h2 className={h2}>Invite a speaker</h2>
-            <p className="text-sm text-muted-foreground">They’ll be able to see the calendar, take open dates at any masjid, and add their topics and speeches. We’ll let the organizers know.</p>
+            <p className="text-sm text-muted-foreground">They’ll be able to see the calendar, take open dates at any masjid, and add their topics and speeches. We’ll let the admins know.</p>
             <InviteSpeakerForm key={current.id} masjid={current.id} />
           </section>
         </>
@@ -150,7 +150,7 @@ async function MyMasjid({ searchParams }: { searchParams: SearchParams }) {
             ))}
           </ul>
         )}
-        <p className="text-sm text-muted-foreground">Something wrong here? Tell the organizers and they’ll change it.</p>
+        <p className="text-sm text-muted-foreground">Something wrong here? Tell the admins and they’ll change it.</p>
       </section>
     </div>
   );

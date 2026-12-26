@@ -138,7 +138,7 @@ async function TalkPanel({ supabase, id, change, close, base }: { supabase: Clie
       {picking && people ? (
         <div className="space-y-4">
           {needsSpeaker(e) ? (
-            <p className="rounded-lg bg-open-slot px-3 py-2 text-sm text-open-slot-foreground">{done ? "The masjid already said yes to this date. It only needs a speaker." : e.status === "draft" ? "Only organizers see this draft. It has no speaker yet." : "No speaker yet."}</p>
+            <p className="rounded-lg bg-open-slot px-3 py-2 text-sm text-open-slot-foreground">{done ? "The masjid already said yes to this date. It only needs a speaker." : e.status === "draft" ? "Only admins see this draft. It has no speaker yet." : "No speaker yet."}</p>
           ) : (
             <p>Now: <strong>{who}</strong>. <Link href={`${base}talk=${id}`} scroll={false} className="text-primary underline underline-offset-3">Keep them</Link></p>
           )}
@@ -160,7 +160,7 @@ async function TalkPanel({ supabase, id, change, close, base }: { supabase: Clie
               {e.speaker && done && step(!!e.speaker_confirmed_at, e.speaker_confirmed_at ? "The speaker said they’ll be there" : "The speaker hasn’t said they’ll be there yet")}
             </ol>
           )}
-          {e.status === "draft" && <p className="text-sm text-muted-foreground">A draft. Only organizers see it, and nobody has been asked. Choose “Ask the masjid” under Edit details when it’s ready.</p>}
+          {e.status === "draft" && <p className="text-sm text-muted-foreground">A draft. Only admins see it, and nobody has been asked. Choose “Ask the masjid” under Edit details when it’s ready.</p>}
           {live && ahead && (
             <div className="flex flex-wrap gap-2">
               {e.status === "held" && <SaidYes id={id} />}

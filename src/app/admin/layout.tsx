@@ -38,14 +38,14 @@ async function Guard({ children }: { children: React.ReactNode }) {
       return (
         <div className="mx-auto max-w-md rounded-2xl border bg-card p-6 text-center">
           <h1 className="font-heading text-2xl font-semibold">You’re signed in as a speaker</h1>
-          <p className="mt-2 text-muted-foreground">These pages are for organizers. Your availability and talks are on your own page.</p>
+          <p className="mt-2 text-muted-foreground">These pages are for admins. Your availability and talks are on your own page.</p>
           <Link href="/me" className={buttonVariants({ className: "mt-4" })}>Go to my page</Link>
         </div>
       );
     }
     return (
       <div className="mx-auto max-w-md rounded-2xl border bg-card p-6 text-center">
-        <h1 className="font-heading text-2xl font-semibold">Not an organizer yet</h1>
+        <h1 className="font-heading text-2xl font-semibold">Not an admin yet</h1>
         <p className="mt-2 text-muted-foreground">
           You’re signed in as <strong className="text-foreground">{email}</strong>, but this address hasn’t been invited. Ask an admin to add you.
         </p>

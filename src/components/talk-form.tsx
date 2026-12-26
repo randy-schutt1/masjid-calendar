@@ -200,7 +200,7 @@ export function TalkForm({
           {[
             { value: "held", label: "Ask the masjid", hint: "On hold until they confirm" },
             { value: "confirmed", label: "Confirmed", hint: "The masjid has said yes" },
-            { value: "draft", label: "Draft", hint: "Only organizers see it" },
+            { value: "draft", label: "Draft", hint: "Only admins see it" },
             { value: "cancelled", label: "Cancelled", hint: "Shown crossed out" },
           ].map((s) => (
             <label key={s.value} className={cn("cursor-pointer rounded-lg border px-3 py-2 text-sm", v.status === s.value && "border-primary bg-secondary")}>

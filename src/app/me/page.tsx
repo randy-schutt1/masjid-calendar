@@ -97,7 +97,7 @@ async function Me() {
         actions={
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             <Link href="/me/details" data-tour="my-details" className="text-primary hover:underline">My details</Link>
-            {organizer && <Link href="/admin" className="text-primary hover:underline">Organizer schedule</Link>}
+            {organizer && <Link href="/admin" className="text-primary hover:underline">Admin view</Link>}
             <form action={signOut}><button className="text-primary hover:underline">Sign out</button></form>
           </div>
         }
@@ -113,7 +113,7 @@ async function Me() {
         <h2 className="font-heading text-xl font-semibold">Your talks</h2>
         {mine.length === 0 ? (
           <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-            {ready ? "No talks booked yet. Take an open date below, or ask for one." : "No talks booked yet. Organizers will use your availability to schedule you."}
+            {ready ? "No talks booked yet. Take an open date below, or ask for one." : "No talks booked yet. Admins will use your availability to schedule you."}
           </p>
         ) : (
           <ul className="space-y-3">

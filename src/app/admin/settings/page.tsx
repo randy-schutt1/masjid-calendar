@@ -11,7 +11,7 @@ export const metadata = { title: "Settings" };
 export default function SettingsPage() {
   return (
     <div className="max-w-2xl">
-      <PageHeader title="Settings" subtitle="People, topics, Islamic dates and emails." />
+      <PageHeader title="Settings" subtitle="Topics, Islamic dates and emails." />
       <Suspense fallback={<ListSkeleton rows={3} />}>
         <Load />
       </Suspense>
@@ -20,7 +20,6 @@ export default function SettingsPage() {
 }
 
 const LISTS = [
-  { href: "/admin/people", title: "People", body: "Who can sign in, and what they can do" },
   { href: "/admin/topics", title: "Topics", body: "What speakers can choose from" },
   { href: "/admin/series", title: "Series", body: "Talks that belong together" },
   { href: "/admin/topic-log", title: "Topic log", body: "What was covered where, and any repeats" },

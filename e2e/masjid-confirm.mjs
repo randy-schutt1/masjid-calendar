@@ -275,7 +275,7 @@ try {
   check("People shows what each person is", (await page.locator(`[data-person="${contact}"]`).textContent()).includes(`Confirms for ${masjid.name}`) && (await page.locator(`[data-person="${watcher}"]`).textContent()).includes("Gets news of"));
   const lead = `lead-${run}@masjid.test`;
   await page.locator("#invite-name").fill("New Leader"); await page.locator("#invite-email").fill(lead);
-  check("only admins can invite organizers", !(await page.locator("#invite-role option").allTextContents()).includes("Organizer"));
+  check("only owners can invite admins", !(await page.locator("#invite-role option").allTextContents()).includes("Admin"));
   await page.locator("#invite-role").selectOption("leader"); await page.locator("#invite-masjid").selectOption(other.id);
   await page.getByRole("button", { name: "Add and send the app link" }).click();
   await page.getByText("New Leader has been sent the app link.").waitFor();
@@ -295,7 +295,7 @@ try {
   await must(db.from("masjid_people").delete().eq("email", contact).eq("masjid_id", masjid.id));
   check("someone removed can no longer answer or look", (await must(contactDb.rpc("masjid_answer", answer))) === "not_yours" && (await must(contactDb.rpc("masjid_page", { p_masjid: masjid.id }))) === null);
   await mob.goto(`${url}/my-masjid`);
-  check("and the app says the calendar is private", await mob.getByText("This calendar is private").waitFor().then(() => true, () => false));
+  check("and the app greets them as someone new", await mob.getByRole("heading", { name: "Welcome" }).waitFor().then(() => true, () => false));
   await must(db.from("masjid_people").insert({ masjid_id: masjid.id, name: "Br. Contact", email: contact, confirms: true }));
 
   // Held talks stay out of subscribed calendars.

@@ -23,7 +23,7 @@ export function TopicRepeatCallout({ repeats, linkTalks = false, className = "" 
           </li>
         ))}
       </ul>
-      <p className="mt-1.5 text-xs opacity-80">Consider a different topic or another week, or check with the organizers.</p>
+      <p className="mt-1.5 text-xs opacity-80">Consider a different topic or another week, or check with the admins.</p>
     </div>
   );
 }

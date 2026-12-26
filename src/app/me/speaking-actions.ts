@@ -19,7 +19,7 @@ async function me() {
 /** For stored speeches: their speaker, or an organizer. The database decides which rows. */
 async function keeper() {
   const s = await getSpeakerSession();
-  if (!s.speaker && !s.organizer) throw new Error("Sign in as a speaker or organizer first.");
+  if (!s.speaker && !s.organizer) throw new Error("Sign in as a speaker or admin first.");
   return s;
 }
 
