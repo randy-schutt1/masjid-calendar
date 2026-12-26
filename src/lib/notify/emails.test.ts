@@ -78,3 +78,22 @@ describe("calendar invitations", () => {
   });
   it("is left out when there is none", () => expect(file({ invite: null })).toBeUndefined());
 });
+
+describe("missing emails", () => {
+  const missing = [
+    { speaker_id: "s1", speaker: "Samir", token: "a".repeat(64), talks: 2, starts_at: "2027-01-08T18:15:00Z", masjid: "Masjid An-Noor" },
+    { speaker_id: "s2", speaker: "Umar <b>", token: "b".repeat(64), talks: 1, starts_at: "2027-01-09T18:15:00Z", masjid: null },
+  ];
+  const mail = (m = missing) => render({ kind: "missing_email", audience: "organizer", token: null }, { missing: m });
+  it("names each speaker, with where to add the email and the link to pass on", () => {
+    const m = mail()!;
+    expect(m.subject).toBe("No email saved for Samir and Umar <b>");
+    expect(m.text).toContain("Samir: 2 talks, the next on Friday, January 8, 1:15 PM at Masjid An-Noor.");
+    expect(m.text).toContain("https://cal.test/admin/speakers/s1");
+    expect(m.text).toContain(`https://cal.test/register/${"a".repeat(64)}`);
+    expect(m.html).toContain(`<a href="https://cal.test/register/${"b".repeat(64)}">`);
+    expect(m.html).not.toContain("<b>");
+  });
+  it("counts a longer list", () => expect(mail([...missing, missing[0]])!.subject).toBe("No email saved for 3 speakers"));
+  it("is not sent about nobody", () => expect(mail([])).toBeNull());
+});

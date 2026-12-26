@@ -3,7 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { publicClient } from "@/lib/data";
 import { deliverNotifications } from "./send";
 
-type Job = "queue_reminders" | "queue_talk_reminders" | "queue_open_dates" | "queue_open_week";
+type Job = "queue_reminders" | "queue_talk_reminders" | "queue_open_dates" | "queue_open_week" | "queue_missing_emails";
 
 /** Scheduled jobs: queue what is due, then send it. Vercel sends CRON_SECRET as the bearer token. */
 export async function runCron(request: Request, ...jobs: Job[]): Promise<Response> {

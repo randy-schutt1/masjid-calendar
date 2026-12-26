@@ -7,7 +7,8 @@ export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
   // A masjid contact answers from a private link, without an account. The page
   // reads only through that link's token; the header lets ViewerGate step aside.
-  const reply = /^\/reply\/[0-9a-f]{64}$/.test(path);
+  // A speaker without an email registers from a private link the same way.
+  const reply = /^\/(?:reply|register)\/[0-9a-f]{64}$/.test(path);
   request.headers.delete("x-reply-page");
   if (reply) request.headers.set("x-reply-page", "1");
   let response = NextResponse.next({ request });
