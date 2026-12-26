@@ -12,7 +12,8 @@ export type Person = { id: string; name: string; email: string; confirms: boolea
 
 const check = "size-4 accent-[var(--primary)]";
 
-export function ContactRow({ id, name, color, contact, people, url }: { id: string; name: string; color: string; contact: string; people: Person[]; url: string | null }) {
+/** Who hears about a masjid's bookings, and who may confirm them. */
+export function MasjidPeople({ id, name, people, url }: { id: string; name: string; people: Person[]; url: string | null }) {
   const [state, action, saving] = useActionState<FormState, FormData>(addMasjidPerson.bind(null, id), {});
   const [pending, start] = useTransition();
   const run = (change: () => Promise<QuickResult>, done: string) =>
@@ -22,11 +23,7 @@ export function ContactRow({ id, name, color, contact, people, url }: { id: stri
       else toast.error(res.error ?? "Could not save that.");
     });
   return (
-    <li data-masjid={id} className="space-y-3 p-4">
-      <div>
-        <p className="flex items-center gap-2 font-medium"><span className="size-2.5 rounded-full" style={{ background: color }} />{name}</p>
-        {contact && <p className="text-sm text-muted-foreground">{contact}</p>}
-      </div>
+    <div data-masjid={id} className="space-y-4 rounded-xl border bg-card p-4">
       {people.length > 0 && (
         <ul className="divide-y rounded-lg border text-sm">
           {people.map((p) => (
@@ -91,6 +88,6 @@ export function ContactRow({ id, name, color, contact, people, url }: { id: stri
           </button>
         </div>
       )}
-    </li>
+    </div>
   );
 }

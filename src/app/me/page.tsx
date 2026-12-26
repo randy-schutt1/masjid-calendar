@@ -97,7 +97,7 @@ async function Me() {
         actions={
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             <Link href="/me/details" data-tour="my-details" className="text-primary hover:underline">My details</Link>
-            {organizer && <Link href="/admin" className="text-primary hover:underline">Organizer dashboard</Link>}
+            {organizer && <Link href="/admin" className="text-primary hover:underline">Organizer schedule</Link>}
             <form action={signOut}><button className="text-primary hover:underline">Sign out</button></form>
           </div>
         }

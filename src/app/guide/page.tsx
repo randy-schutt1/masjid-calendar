@@ -28,16 +28,12 @@ const SPEAKERS: Item[] = [
 ];
 
 const ORGANIZERS: Item[] = [
-  { title: "Dashboard", href: "/admin", body: "Four weeks ahead: open slots, talks without a speaker, double-bookings and repeated topics. Gold cards need a look. Under each open slot are the speakers who said they’re free then — pick one to book them." },
-  { title: "Schedule", href: "/admin/talks", body: "Every talk. Use Schedule a talk to add one; keep it as a draft until it’s settled — drafts stay off the shared schedule and speakers’ topic notes." },
-  { title: "Confirmations", href: "/admin/confirmations", body: "A new booking is on hold until the masjid says yes. List the people at each masjid who should get its news, and tick who can confirm. Or copy their private link and text it to them. From that link, without signing in, they confirm, say they already have someone, or mark dates they filled themselves. If they told you by phone, confirm it from the dashboard. A confirmed talk goes on the calendars of its speaker and the masjid’s people by email, and they are reminded the day before and an hour before." },
-  { title: "Speakers asking for dates", href: "/admin", body: "A speaker can ask for a date that isn’t open. Approve it, suggest another date, or say no, from the dashboard. An approved date is on hold until the masjid confirms." },
-  { title: "Settings", href: "/admin/settings", body: "Speakers are emailed when a date at one of their masjids needs someone, and masjids when a date is close and still open. Turn either off, or change how early they go out." },
-  { title: "Recurring slots", href: "/admin/slots", body: "Regular times, like a Friday khutbah or a weekly halaqa. They show as open on the dashboard until a speaker is booked for that date, or the masjid fills it itself." },
-  { title: "Masjids, Series, Topics", href: "/admin/masjids", body: "The lists the schedule is built from. A masjid’s color marks its talks everywhere." },
-  { title: "Speakers", href: "/admin/speakers", body: "Put a speaker’s email on their profile and they can sign in with it to share availability and choose topics. Changing the email unlinks the old sign-in." },
-  { title: "Availability and Topic log", href: "/admin/availability", body: "Every speaker’s availability in one place, and every topic given at each masjid, so you can spot repeats before they happen." },
-  { title: "Islamic dates", href: "/admin/islamic-dates", body: "Shift a date a day or two when the moon sighting your community follows is announced, then mark it confirmed." },
+  { title: "Schedule", href: "/admin", body: "Talks and dates that still need a speaker, in one list for the next four weeks, or month by month. Tap one to open it: book a speaker who is free then, change or swap the speaker, cancel, or see who has confirmed. On a computer you can also drag speakers and talks around the month." },
+  { title: "When a masjid confirms", href: "/admin/masjids", body: "A new booking is on hold until the masjid says yes. On the masjid’s page, list the people who should get its news and tick who can confirm. Or copy its private link and text it to them. From that link, without signing in, they confirm, say they already have someone, or mark dates they filled themselves. If they told you by phone, open the talk and press They said yes. A confirmed talk goes on the calendars of its speaker and the masjid’s people by email, and they are reminded the day before and an hour before." },
+  { title: "Speakers asking for dates", href: "/admin", body: "A speaker can ask for a date that isn’t open. Approve it, suggest another date, or say no, at the top of the schedule. An approved date is on hold until the masjid confirms." },
+  { title: "Speakers", href: "/admin/speakers", body: "Each speaker’s contact details, free times, masjids and topics on one page. Put their email there and they can sign in with it. Changing the email unlinks the old sign-in." },
+  { title: "Masjids and weekly times", href: "/admin/masjids", body: "Each masjid’s people, address and weekly times, like a Friday khutbah. A weekly time shows on the schedule as needing a speaker until someone is booked for that date, or the masjid fills it itself." },
+  { title: "Settings", href: "/admin/settings", body: "Topics, series and the topic log. Islamic dates, which you can move by a day or two once the moon is sighted. The emails about open dates, and how early they go out. Admins also add organizers here." },
 ];
 
 export default function GuidePage() {

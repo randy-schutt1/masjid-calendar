@@ -4,9 +4,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Changed
+- The organizer side has four places instead of thirteen: Schedule, Speakers, Masjids and Settings.
+- Schedule puts talks and open dates in one list. Tapping one opens it beside the list (a sheet on a phone): book a free speaker in one tap, change or swap, cancel or put back, record the masjid's yes. It shows who is free, and why the others aren't.
+- Double-bookings and repeated topics are marked on the talk itself, and gathered under "Worth a look".
+- A speaker's page holds their free times, masjids, topics and contact details. A masjid's page holds its weekly times, people and address.
+- Topics, series, the topic log, Islamic dates and organizers moved into Settings.
+- Old addresses (`/admin/talks`, `/admin/availability`, `/admin/slots`, `/admin/confirmations`) lead to the new pages. No migration.
+
 ### Added
 - Admins get an email when a speaker with a talk coming up has no email saved, repeated weekly while it is missing. It has a link to add the address and a private link the speaker can register from.
 - `npm run test:register` (25 checks). Needs migration `20261226020000_missing_emails.sql`, applied before the merge.
+- `npm run test:organizer` (48 checks).
 - Speakers fill open dates themselves: "I'll take it" gives the date to the first speaker who presses it, and the masjid confirms.
 - Speakers choose the masjids they'll speak at and are emailed when one of them needs someone; they can mark dates they're away.
 - Speakers can ask for a date that isn't open. Organizers approve it, suggest another, or say no, from the dashboard.

@@ -58,9 +58,10 @@ async function Guard({ children }: { children: React.ReactNode }) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
-        <AdminNav isAdmin={organizer.role === "admin"} />
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span className="hidden sm:inline">{email}</span>
+        <AdminNav />
+        <div className="flex items-center gap-4 text-sm text-muted-foreground">
+          <span className="hidden text-xs lg:inline">{email}</span>
+          <Link href="/" className="text-primary hover:underline">Shared view</Link>
           <form action={signOut}>
             <button className="text-primary hover:underline">Sign out</button>
           </form>

@@ -4,33 +4,25 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-export function AdminNav({ isAdmin }: { isAdmin: boolean }) {
+const LINKS = [
+  { href: "/admin", label: "Schedule", also: ["/admin/talks"] },
+  { href: "/admin/speakers", label: "Speakers", also: [] },
+  { href: "/admin/masjids", label: "Masjids", also: ["/admin/slots"] },
+  { href: "/admin/settings", label: "Settings", also: ["/admin/topics", "/admin/topic-log", "/admin/series", "/admin/islamic-dates", "/admin/organizers"] },
+];
+
+export function AdminNav() {
   const path = usePathname();
-  const links = [
-    { href: "/admin", label: "Dashboard" },
-    { href: "/admin/talks", label: "Schedule" },
-    { href: "/admin/slots", label: "Recurring slots" },
-    { href: "/admin/series", label: "Series" },
-    { href: "/admin/masjids", label: "Masjids" },
-    { href: "/admin/confirmations", label: "Confirmations" },
-    { href: "/admin/speakers", label: "Speakers" },
-    { href: "/admin/availability", label: "Availability" },
-    { href: "/admin/topics", label: "Topics" },
-    { href: "/admin/topic-log", label: "Topic log" },
-    { href: "/admin/islamic-dates", label: "Islamic dates" },
-    { href: "/admin/settings", label: "Settings" },
-    ...(isAdmin ? [{ href: "/admin/organizers", label: "Organizers" }] : []),
-    { href: "/", label: "View site ↗" },
-  ];
   return (
-    <nav data-tour="admin-nav" className="-mx-1 flex gap-1 overflow-x-auto text-sm [scrollbar-width:none]">
-      {links.map((l) => {
-        const active = l.href === "/admin" ? path === "/admin" : l.href !== "/" && path.startsWith(l.href);
+    <nav aria-label="Organizer" data-tour="admin-nav" className="-mx-1 flex gap-1 overflow-x-auto [scrollbar-width:none]">
+      {LINKS.map((l) => {
+        const active = path === l.href || [l.href === "/admin" ? "" : l.href, ...l.also].some((p) => p && path.startsWith(p));
         return (
           <Link
             key={l.href}
             href={l.href}
-            className={cn("shrink-0 rounded-md px-2.5 py-1.5 font-medium text-muted-foreground hover:bg-muted hover:text-foreground", active && "bg-secondary text-secondary-foreground")}
+            aria-current={active ? "page" : undefined}
+            className={cn("flex min-h-11 shrink-0 items-center rounded-lg px-3 font-medium text-muted-foreground hover:bg-muted hover:text-foreground", active && "bg-secondary text-secondary-foreground")}
           >
             {l.label}
           </Link>

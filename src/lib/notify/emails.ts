@@ -42,7 +42,7 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
   const who = p.speaker ?? "A speaker to be announced";
   const masjid = p.masjid ?? "the masjid";
   const talk = { label: "See the talk", url: `${origin}/talks/${p.event_id}` };
-  const dashboard = { label: "Open the dashboard", url: `${origin}/admin` };
+  const schedule = { label: "Open the schedule", url: `${origin}/admin` };
   const reply = { label: "Answer", url: `${origin}/reply/${mail.token}` };
   const organizer = mail.audience === "organizer";
   const mine = { label: "Open your page", url: `${origin}/me` };
@@ -80,7 +80,7 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
     case "asked":
       subject = `On hold: ${p.speaker ?? p.title}, ${date} at ${masjid}`;
       lines = [`${who} is down for ${masjid} on ${when} (${p.title}). It is on hold until the masjid confirms.`];
-      link = organizer ? dashboard : talk;
+      link = organizer ? schedule : talk;
       break;
     case "booked":
       subject = `Booked: ${p.speaker ?? p.title}, ${date} at ${masjid}`;
@@ -95,7 +95,7 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
     case "taken":
       subject = `Not available: ${date} at ${masjid}`;
       lines = [`${masjid} already has ${p.taken_by} on ${when}, so ${p.speaker ?? "our speaker"} is not booked for that date.`];
-      link = organizer ? dashboard : { label: "Open the calendar", url: `${origin}/calendar` };
+      link = organizer ? schedule : { label: "Open the calendar", url: `${origin}/calendar` };
       break;
     case "masjid_booked":
       subject = `${masjid} filled ${date}`;
@@ -108,7 +108,7 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
         `${masjid} hasn’t confirmed ${who} for ${when} (${p.title}).`,
         p.contact ? `Their contact: ${p.contact}.` : "They have no contact person or phone number saved.",
       ];
-      link = dashboard;
+      link = schedule;
       break;
     case "invite":
       subject = `On your calendar: ${p.speaker ?? p.title}, ${date} at ${masjid}`;
@@ -146,12 +146,12 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
     case "gave_back":
       subject = `Can’t make it: ${who}, ${date} at ${masjid}`;
       lines = [`${who} can’t speak at ${masjid} on ${when} (${p.title}).`, ...(p.reason ? [`Their reason: ${p.reason}`] : []), "The date is open again."];
-      link = dashboard;
+      link = schedule;
       break;
     case "date_request":
       subject = `${who} asks to speak on ${date} at ${masjid}`;
       lines = [`${who} would like to speak at ${masjid} on ${when} (${p.title}).`, ...(p.note ? [`Their note: ${p.note}`] : []), "Approve it, suggest another date, or say no."];
-      link = { ...dashboard, label: "Answer" };
+      link = { ...schedule, label: "Answer" };
       break;
     case "request_countered":
       subject = `Another date suggested: ${date} at ${masjid}`;
@@ -166,7 +166,7 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
     case "suggestion_declined":
       subject = `${who} can’t do ${date} at ${masjid}`;
       lines = [`${who} said no to the date you suggested: ${masjid} on ${when}.`];
-      link = dashboard;
+      link = schedule;
       break;
     case "missing_email": {
       const missing = p.missing ?? [];

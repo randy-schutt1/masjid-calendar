@@ -32,7 +32,7 @@ async function Guard({ children }: { children: React.ReactNode }) {
           You’re signed in as <strong className="text-foreground">{email}</strong>, but no speaker profile has this address. Ask an organizer to add it to your profile, then reload this page.
         </p>
         <div className="mt-4 flex justify-center gap-2">
-          {organizer && <Link href="/admin" className={buttonVariants({ variant: "outline" })}>Organizer dashboard</Link>}
+          {organizer && <Link href="/admin" className={buttonVariants({ variant: "outline" })}>Organizer schedule</Link>}
           <form action={signOut}><button className={buttonVariants({ variant: "ghost" })}>Sign out</button></form>
         </div>
       </div>

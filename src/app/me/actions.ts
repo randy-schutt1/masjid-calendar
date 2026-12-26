@@ -47,8 +47,7 @@ export async function saveAvailability(_prev: AvailabilityState, formData: FormD
     .from("speaker_availability")
     .insert({ speaker_id: speakerId, masjid_id, weekday, start_time, end_time, preference, notes });
   if (error) return { error: error.message };
-  revalidatePath("/me");
-  revalidatePath("/admin/availability");
+  revalidatePath("/", "layout");
   return { ok: true, message: "Added.", at: Date.now() };
 }
 
@@ -59,8 +58,7 @@ export async function deleteAvailability(id: string): Promise<{ ok: boolean; err
   const { error, count } = await s.supabase.from("speaker_availability").delete({ count: "exact" }).eq("id", id);
   if (error) return { ok: false, error: error.message };
   if (!count) return { ok: false, error: "That entry was already removed." };
-  revalidatePath("/me");
-  revalidatePath("/admin/availability");
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 
