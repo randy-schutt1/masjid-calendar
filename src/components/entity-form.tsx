@@ -67,7 +67,7 @@ export function EntityForm({
                 <Textarea id={id} name={f.name} defaultValue={value} rows={4} placeholder={f.placeholder} />
               ) : f.type === "select" ? (
                 <select id={id} name={f.name} defaultValue={value} required={f.required} className={cn(selectClass, "w-full")}>
-                  <option value="">{f.required ? "Choose…" : "—"}</option>
+                  <option value="">{f.placeholder ?? (f.required ? "Choose…" : "—")}</option>
                   {options.map((o) => (
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}

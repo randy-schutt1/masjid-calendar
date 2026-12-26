@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { deliverNotifications, emailReady } from "@/lib/notify/send";
-import { slotMatches, type RecurringSlot } from "@/lib/recurrence";
+import { slotMatches, slotStart, type RecurringSlot } from "@/lib/recurrence";
 import { isIsoDate, zonedToUtc } from "@/lib/time";
 
 // For the people on a masjid's list. The database checks on every call that the
@@ -69,7 +69,7 @@ export async function addOwnBooking(masjid: string, _prev: ReplyState, formData:
     const { data: page } = await db.rpc("masjid_page", { p_masjid: masjid });
     const found = (page?.slots as RecurringSlot[] | undefined)?.find((s) => s.id === slotId);
     if (!found || !slotMatches(found, slotDate)) return { error: MESSAGES.bad_time, at: Date.now() };
-    const starts = zonedToUtc(slotDate, found.start_time.slice(0, 5));
+    const starts = slotStart(found, slotDate);
     when = {
       p_starts_at: starts.toISOString(),
       p_ends_at: new Date(starts.getTime() + found.duration_min * 60_000).toISOString(),

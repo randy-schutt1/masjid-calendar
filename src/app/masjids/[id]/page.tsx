@@ -8,8 +8,8 @@ import { ListSkeleton, PageHeader } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { getEvents, getMasjid, getSlots } from "@/lib/data";
 import { isUuid } from "@/lib/params";
-import { describeSlot } from "@/lib/recurrence";
-import { addDays, formatTime, todayInZone, zonedToUtc } from "@/lib/time";
+import { describeSlot, slotTime } from "@/lib/recurrence";
+import { addDays, todayInZone } from "@/lib/time";
 
 export default function MasjidPage({ params }: PageProps<"/masjids/[id]">) {
   return (
@@ -56,7 +56,7 @@ async function Masjid({ params }: { params: Promise<{ id: string }> }) {
                 <li key={s.id}>
                   <p className="font-medium">{s.label}</p>
                   <p className="text-muted-foreground">
-                    {describeSlot(s)} · {formatTime(zonedToUtc(today, s.start_time.slice(0, 5)))}
+                    {describeSlot(s)} · {slotTime(s)}
                   </p>
                 </li>
               ))}

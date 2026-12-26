@@ -110,6 +110,7 @@ try {
   // The month: drag to book, tap to open.
   await go(page, `${mine}&view=calendar&month=${nyDate(new Date(Date.now() + 17 * 864e5)).slice(0, 7)}`);
   const nextOpen = await page.locator(`[data-slot^="${slot.id}"]`).first().getAttribute("data-slot");
+  await page.setViewportSize({ width: 1280, height: 1400 }); // The date has to be on screen to drop on it.
   // Many small moves, like a hand: one jump can end before the page knows what is being dragged.
   await page.locator(`[data-speaker="${free.id}"]`).hover(); await page.mouse.down();
   const drop = await page.locator(`[data-slot="${nextOpen}"]`).boundingBox();

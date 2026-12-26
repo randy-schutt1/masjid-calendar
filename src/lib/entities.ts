@@ -1,6 +1,7 @@
 // Field definitions for the simple organizer forms (masjids, speakers, topics,
 // series, recurring slots). Talks and Islamic dates have their own screens.
 import { z } from "zod";
+import { AFTER_MAGHRIB } from "./maghrib";
 
 export type FieldType = "text" | "textarea" | "color" | "checkbox" | "select" | "number" | "time" | "date" | "tags" | "url" | "tel" | "email";
 export type RefTable = "masjids" | "speakers" | "topics";
@@ -50,6 +51,7 @@ export const ENTITIES: Record<EntityKey, { table: string; singular: string; plur
       { name: "contact_name", label: "Contact person", type: "text" },
       { name: "contact_phone", label: "Contact phone", type: "tel" },
       { name: "website", label: "Website", type: "url", placeholder: "https://" },
+      { name: "maghrib_after_adhan", label: "Maghrib prayer, minutes after the adhan", type: "number", required: true, default: 10, hint: "The adhan is at sunset. Talks that follow Maghrib move with this." },
       { name: "color", label: "Calendar color", type: "color", default: "#0f766e" },
       { name: "notes", label: "Notes (shown publicly)", type: "textarea", wide: true },
       { name: "active", label: "Active", type: "checkbox", default: true, hint: "Inactive masjids are hidden from the public lists." },
@@ -61,6 +63,7 @@ export const ENTITIES: Record<EntityKey, { table: string; singular: string; plur
       contact_name: text(100),
       contact_phone: text(40),
       website: text(300),
+      maghrib_after_adhan: z.coerce.number().int().min(0).max(60),
       color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Pick a color"),
       notes: text(2000),
       active: bool,
@@ -144,7 +147,8 @@ export const ENTITIES: Record<EntityKey, { table: string; singular: string; plur
       { name: "label", label: "Name", type: "text", required: true, placeholder: "Jumu'ah", hint: "Use “1st Jumu’ah” / “2nd Jumu’ah” when a masjid has more than one." },
       { name: "kind", label: "Type", type: "select", options: KIND_OPTIONS, required: true, default: "khutbah" },
       { name: "weekday", label: "Day", type: "select", options: WEEKDAYS, required: true, default: "5" },
-      { name: "start_time", label: "Start time", type: "time", required: true, default: "13:30", hint: "Changing this also moves talks already assigned from today on." },
+      { name: "start_time", label: "Start time", type: "time", required: true, default: "13:30", hint: "Changing the time also moves talks already assigned from today on." },
+      { name: "after_maghrib", label: "Follows Maghrib", type: "select", placeholder: "No, use the start time", options: AFTER_MAGHRIB, hint: "Then the time changes with sunset each week, and the start time isn’t used." },
       { name: "duration_min", label: "Length (minutes)", type: "number", required: true, default: 30 },
       {
         name: "frequency",
@@ -181,6 +185,7 @@ export const ENTITIES: Record<EntityKey, { table: string; singular: string; plur
         kind: z.enum(["khutbah", "halaqa", "lecture", "class", "special"]),
         weekday: z.coerce.number().int().min(0).max(6),
         start_time: z.string().regex(/^\d{2}:\d{2}/, "Enter a time"),
+        after_maghrib: z.enum(["", ...AFTER_MAGHRIB.map((o) => o.value)]).transform((v) => (v ? Number(v) : null)),
         duration_min: z.coerce.number().int().min(5).max(720),
         frequency: z.enum(["weekly", "biweekly", "monthly"]),
         week_of_month: z.string().transform((v) => (v ? Number(v) : null)),

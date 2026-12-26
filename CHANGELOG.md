@@ -4,6 +4,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Added
+- Talks and weekly times can follow Maghrib: at the prayer, or 5 to 30 minutes after it starts. The time is worked out for each date from sunset at that masjid, plus its minutes between the adhan and the prayer (10 unless changed on the masjid's page). `npm run test:maghrib` (19 checks). Needs `20261226060000_maghrib_times.sql` before the merge.
+
 ### Changed
 - Anyone who signs in gets in: they give their name once and are a speaker. Organizers are emailed, see a notice on the Schedule, and can match the person to a profile that was here already. It can be turned off on People. Needs `20261226050000_open_sign_in.sql` before the merge.
 - People is its own tab. Every person has one role menu, their masjids, and Remove.
