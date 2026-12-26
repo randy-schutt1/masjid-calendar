@@ -83,6 +83,10 @@ export type TalkEvent = {
   notes: string | null;
   /** Someone the masjid booked itself, with no speaker profile here. */
   outside_speaker?: string | null;
+  /** The speech stored for this talk (readable only if shared, or yours). */
+  speech_id?: string | null;
+  /** When the speaker said "I'll be there" to this date. */
+  speaker_confirmed_at?: string | null;
   masjid: Pick<Masjid, "id" | "name" | "color" | "city" | "address"> | null;
   speaker: Pick<Speaker, "id" | "full_name" | "title"> | null;
   topic: Pick<Topic, "id" | "title" | "category"> | null;

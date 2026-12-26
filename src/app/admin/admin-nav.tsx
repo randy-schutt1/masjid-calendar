@@ -18,6 +18,7 @@ export function AdminNav({ isAdmin }: { isAdmin: boolean }) {
     { href: "/admin/topics", label: "Topics" },
     { href: "/admin/topic-log", label: "Topic log" },
     { href: "/admin/islamic-dates", label: "Islamic dates" },
+    { href: "/admin/settings", label: "Settings" },
     ...(isAdmin ? [{ href: "/admin/organizers", label: "Organizers" }] : []),
     { href: "/", label: "View site ↗" },
   ];

@@ -4,21 +4,34 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-const LINKS = [
-  { href: "/", label: "Upcoming" },
+type NavLink = { href: string; label: string };
+
+const LINKS: NavLink[] = [
+  { href: "/", label: "All talks" },
   { href: "/calendar", label: "Calendar" },
   { href: "/masjids", label: "Masjids" },
   { href: "/speakers", label: "Speakers" },
   { href: "/series", label: "Series" },
+  { href: "/speeches", label: "Speeches" },
   { href: "/holidays", label: "Islamic dates" },
 ];
 
-export function MainNav() {
+// Speakers get their own page first; people and series are a tap away from any talk.
+const SPEAKER_LINKS: NavLink[] = [
+  { href: "/me", label: "My talks" },
+  { href: "/", label: "All talks" },
+  { href: "/calendar", label: "Calendar" },
+  { href: "/speeches", label: "Speeches" },
+  { href: "/masjids", label: "Masjids" },
+  { href: "/holidays", label: "Islamic dates" },
+];
+
+export function MainNav({ speaker = false }: { speaker?: boolean }) {
   const path = usePathname();
   if (path.startsWith("/admin")) return null;
   return (
     <nav data-tour="main-nav" className="-mx-1 flex gap-1 overflow-x-auto pb-1 text-sm [scrollbar-width:none]">
-      {LINKS.map((l) => {
+      {(speaker ? SPEAKER_LINKS : LINKS).map((l) => {
         const active = l.href === "/" ? path === "/" : path.startsWith(l.href);
         return (
           <Link

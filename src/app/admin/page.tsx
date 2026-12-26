@@ -5,7 +5,7 @@ import { EventCard } from "@/components/event-card";
 import { ListSkeleton, PageHeader } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { getSession } from "@/lib/auth";
-import { getEvents, getSlots } from "@/lib/data";
+import { getEvents, getMasjids, getSlots } from "@/lib/data";
 import { siteOrigin } from "@/lib/notify/send";
 import { availableSpeakers, type Availability } from "@/lib/availability";
 import { openOccurrences } from "@/lib/recurrence";
@@ -13,6 +13,8 @@ import { toTopicTalk } from "@/lib/topic-data";
 import { findTopicRepeats, REPEAT_WINDOW_DAYS } from "@/lib/topics";
 import { addDays, dateInZone, formatDate, formatTime, timeInZone, todayInZone } from "@/lib/time";
 
+import { speakingReady, type DateRequest } from "@/lib/speaking";
+import { DateRequests, type AskedDate } from "./date-requests";
 import { WaitingList, type Waiting } from "./waiting-list";
 
 export const metadata = { title: "Organizer dashboard" };
@@ -38,7 +40,7 @@ async function Overview() {
   const today = todayInZone();
   const to = addDays(today, 28);
   // Two weeks back too, so a topic repeated soon after a recent talk is caught.
-  const [allEvents, slots, { data: availability }, { data: speakerRows }, { data: requests }] = await Promise.all([
+  const [allEvents, slots, { data: availability }, { data: speakerRows }, { data: requests }, { data: askedRows }, { data: away }] = await Promise.all([
     getEvents({ from: addDays(today, -REPEAT_WINDOW_DAYS), to: addDays(to, REPEAT_WINDOW_DAYS), includeDrafts: true, includeCancelled: true }, supabase),
     getSlots(supabase),
     supabase.from("speaker_availability").select("*"),
@@ -48,7 +50,29 @@ async function Overview() {
       .from("booking_requests")
       .select("last_asked_at, reminders, event:events(id, title, starts_at, speaker_id, masjid:masjids(name, contact_name, contact_phone, link:masjid_links(token)))")
       .is("answer", null),
+    supabase.from("date_requests").select("*, masjid:masjids(id,name,color), speaker:speakers_public(full_name,title)").in("status", ["pending", "countered"]).order("starts_at"),
+    supabase.from("speaker_time_off").select("speaker_id, starts_on, ends_on").gte("ends_on", today),
   ]);
+  const ready = await speakingReady();
+  const masjids = ready ? await getMasjids(supabase) : [];
+  const asked: AskedDate[] = ((askedRows ?? []) as DateRequest[])
+    .filter((r) => dateInZone(new Date(r.starts_at)) >= today)
+    .map((r) => {
+      const date = dateInZone(new Date(r.starts_at));
+      return {
+        id: r.id,
+        speaker: [r.speaker?.title, r.speaker?.full_name].filter(Boolean).join(" "),
+        masjidId: r.masjid_id,
+        masjid: r.masjid?.name ?? "",
+        when: `${formatDate(date, { weekday: "short", month: "short", day: "numeric" })}, ${formatTime(r.starts_at)} – ${formatTime(r.ends_at)}`,
+        date,
+        start: timeInZone(new Date(r.starts_at)),
+        end: timeInZone(new Date(r.ends_at)),
+        topic: r.topic,
+        note: r.note,
+        suggested: r.status === "countered",
+      };
+    });
   const events = allEvents.filter((e) => {
     const d = dateInZone(new Date(e.starts_at));
     return d >= today && d <= to;
@@ -60,6 +84,7 @@ async function Overview() {
   };
   const freeFor = (masjidId: string, date: string, startsAt: Date, durationMin: number) =>
     availableSpeakers((availability ?? []) as Availability[], masjidId, date, timeInZone(startsAt), durationMin)
+      .filter((a) => !(away ?? []).some((t) => t.speaker_id === a.speaker_id && t.starts_on <= date && date <= t.ends_on))
       .filter((a) => {
         // Not if they're already speaking somewhere then.
         const end = startsAt.getTime() + durationMin * 60_000;
@@ -124,6 +149,13 @@ async function Overview() {
           </div>
         ))}
       </div>
+
+      {asked.length > 0 && (
+        <section>
+          <h2 className="mb-2 font-semibold">Speakers asking for dates</h2>
+          <DateRequests items={asked} masjids={masjids.map((m) => ({ value: m.id, label: m.name }))} today={today} />
+        </section>
+      )}
 
       {waiting.length > 0 && (
         <section>

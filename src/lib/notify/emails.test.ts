@@ -29,6 +29,34 @@ describe("booking emails", () => {
   it("keeps a subject on one line", () => expect(render({}, { masjid: "A\r\nBcc: x@y.z" })!.subject).not.toMatch(/[\r\n]/));
 });
 
+describe("open dates and requests", () => {
+  const d = (starts_at: string, ends_at: string, masjid = "Masjid An-Noor") => ({ starts_at, ends_at, label: "Jumu'ah", masjid });
+  const one = [d("2027-01-08T18:15:00Z", "2027-01-08T19:00:00Z")];
+  it("tells a speaker about one date, or several in one email", () => {
+    const m = render({ kind: "open_dates", audience: "speaker", token: null }, { dates: one })!;
+    expect(m.subject).toBe("Speaker needed: Fri, Jan 8 at Masjid An-Noor");
+    expect(m.text).toContain("Friday, January 8, 1:15 PM to 2:00 PM: Jumu'ah at Masjid An-Noor");
+    expect(m.text).toContain("https://cal.test/me");
+    const many = render({ kind: "open_dates", audience: "speaker", token: null }, { dates: Array(14).fill(one[0]) })!;
+    expect(many.subject).toContain("14 dates");
+    expect(many.text).toContain("And 2 more.");
+  });
+  it("gives the masjid its own link, and won't write without one", () => {
+    expect(render({ kind: "open_week" }, { dates: one })!.text).toContain("/reply/");
+    expect(render({ kind: "open_week", token: null }, { dates: one })).toBeNull();
+  });
+  it("passes on what people wrote, escaped", () => {
+    expect(render({ kind: "gave_back", audience: "organizer", token: null }, { reason: "<b>ill</b>" })!.html).toContain("&lt;b&gt;ill");
+    expect(render({ kind: "date_request", audience: "organizer", token: null }, { note: "After Fajr" })!.text).toContain("After Fajr");
+    expect(render({ kind: "request_declined", audience: "speaker", token: null }, { note: "mine", reason: "Eid" })!.text).toContain("Their note: Eid");
+  });
+  it("names the date asked for and the one suggested", () => {
+    const m = render({ kind: "request_countered", audience: "speaker", token: null }, { was: "2027-01-06T18:15:00Z" })!;
+    expect(m.text).toContain("Wednesday, January 6");
+    expect(m.text).toContain("Friday, January 8");
+  });
+});
+
 describe("calendar invitations", () => {
   const invite = { method: "REQUEST" as const, sequence: 2, talk: { ...base.payload, location: "Masjid An-Noor, 1 Main St" } };
   const file = (m: Partial<Mail>) => renderInvite({ ...base, kind: "confirmed", token: null, invite, ...m }, "https://cal.test", "Masjid Calendar", "Masjid Calendar <cal@masjid.test>")?.replace(/\r\n /g, "");

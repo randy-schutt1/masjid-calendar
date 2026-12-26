@@ -20,6 +20,11 @@ export type Mail = {
     was?: string;
     taken_by?: string;
     contact?: string;
+    /** What someone wrote with it: the speaker's note on a request, or the answer to it. */
+    note?: string | null;
+    reason?: string | null;
+    /** Mail about several open dates; starts_at is then the first. */
+    dates?: { starts_at: string; ends_at: string; label: string; masjid: string }[];
   };
   /** A calendar invitation to attach, describing the talk as it stood then. */
   invite?: { method: "REQUEST" | "CANCEL"; sequence: number; talk: Mail["payload"] & { location?: string } } | null;
@@ -38,6 +43,13 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
   const dashboard = { label: "Open the dashboard", url: `${origin}/admin` };
   const reply = { label: "Answer", url: `${origin}/reply/${mail.token}` };
   const organizer = mail.audience === "organizer";
+  const mine = { label: "Open your page", url: `${origin}/me` };
+  const dates = p.dates ?? [];
+  // The first dozen; the page has the rest.
+  const list = (withMasjid: boolean) => [
+    ...dates.slice(0, 12).map((d) => `${day(d.starts_at)}, ${formatTime(d.starts_at)} to ${formatTime(d.ends_at)}: ${d.label}${withMasjid ? ` at ${d.masjid}` : ""}`),
+    ...(dates.length > 12 ? [`And ${dates.length - 12} more.`] : []),
+  ];
 
   let subject: string, lines: string[], link: { label: string; url: string } | null;
   switch (mail.kind) {
@@ -115,6 +127,43 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
       subject = `${mail.kind === "soon" ? "In an hour" : "Tomorrow"}: ${p.speaker ?? p.title} at ${masjid}, ${formatTime(p.starts_at)}`;
       lines = [`A reminder: ${who} is at ${masjid} on ${when} (${p.title}).`];
       link = talk;
+      break;
+    case "open_dates":
+      if (!dates.length) return null;
+      subject = dates.length === 1 ? `Speaker needed: ${date} at ${dates[0].masjid}` : `Speakers needed: ${dates.length} dates at your masjids`;
+      lines = [dates.length === 1 ? "One of your masjids needs a speaker:" : "Your masjids need speakers:", ...list(true), "The first speaker to accept gets the date."];
+      link = { label: dates.length === 1 ? "Take this date" : "See the dates", url: mine.url };
+      break;
+    case "open_week":
+      if (!mail.token || !dates.length) return null;
+      subject = `${masjid} has no speaker yet for ${dates.length === 1 ? date : `${dates.length} dates`}`;
+      lines = ["We’re still looking for a speaker for:", ...list(false), "Already have someone? Tell us, and we’ll stop looking. You don’t need an account."];
+      link = { label: "We have someone", url: reply.url };
+      break;
+    case "gave_back":
+      subject = `Can’t make it: ${who}, ${date} at ${masjid}`;
+      lines = [`${who} can’t speak at ${masjid} on ${when} (${p.title}).`, ...(p.reason ? [`Their reason: ${p.reason}`] : []), "The date is open again."];
+      link = dashboard;
+      break;
+    case "date_request":
+      subject = `${who} asks to speak on ${date} at ${masjid}`;
+      lines = [`${who} would like to speak at ${masjid} on ${when} (${p.title}).`, ...(p.note ? [`Their note: ${p.note}`] : []), "Approve it, suggest another date, or say no."];
+      link = { ...dashboard, label: "Answer" };
+      break;
+    case "request_countered":
+      subject = `Another date suggested: ${date} at ${masjid}`;
+      lines = [`You asked to speak on ${day(p.was ?? p.starts_at)}. The organizers suggest ${masjid} on ${when} instead.`, ...(p.reason ? [`Their note: ${p.reason}`] : [])];
+      link = { ...mine, label: "Accept or decline" };
+      break;
+    case "request_declined":
+      subject = `Not possible: ${date} at ${masjid}`;
+      lines = [`You asked to speak at ${masjid} on ${when}. The organizers can’t make that date work.`, ...(p.reason ? [`Their note: ${p.reason}`] : [])];
+      link = mine;
+      break;
+    case "suggestion_declined":
+      subject = `${who} can’t do ${date} at ${masjid}`;
+      lines = [`${who} said no to the date you suggested: ${masjid} on ${when}.`];
+      link = dashboard;
       break;
     default:
       return null;
