@@ -67,15 +67,14 @@ async function Edit({ params, searchParams }: { params: Promise<{ id: string }>;
   return (
     <div className="max-w-3xl">
       <PageHeader
-        title={existing.data ? "Edit talk" : initial.slot_id ? `Assign: ${initial.title}` : "Schedule a talk"}
-        subtitle={<Link href="/admin/talks" className="text-primary hover:underline">← All talks</Link>}
-        actions={existing.data ? <Link href={`/talks/${id}`} className="text-sm text-primary hover:underline">Public page ↗</Link> : undefined}
+        title={existing.data ? "Edit talk" : initial.slot_id ? `Book: ${initial.title}` : "Add a talk"}
+        subtitle={<Link href={existing.data ? `/admin?talk=${id}` : "/admin"} className="text-primary hover:underline">← Schedule</Link>}
+        actions={existing.data ? <Link href={`/talks/${id}`} className="text-sm text-primary hover:underline">Shared page ↗</Link> : undefined}
       />
       <div className="rounded-xl border bg-card p-5">
         <TalkForm
           id={existing.data ? id : null}
           initial={initial}
-          next={initial.slot_id && !existing.data ? "/admin?assigned=1" : undefined}
           masjids={(masjids.data ?? []).map((m) => ({ value: m.id, label: m.name }))}
           speakers={(speakers.data ?? []).map((s) => ({ value: s.id, label: [s.title, s.full_name].filter(Boolean).join(" ") }))}
           topics={(topics.data ?? []).map((t) => ({ value: t.id, label: t.title }))}

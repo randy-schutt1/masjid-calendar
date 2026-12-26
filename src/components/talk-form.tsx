@@ -48,7 +48,6 @@ export function TalkForm({
   speakers,
   topics,
   series,
-  next,
 }: {
   id: string | null;
   initial: TalkValues;
@@ -56,7 +55,6 @@ export function TalkForm({
   speakers: Option[];
   topics: Option[];
   series: (Option & { speaker_id: string | null; masjid_id: string | null; topic_id: string | null })[];
-  next?: string;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveTalk.bind(null, id), {});
   const [v, setV] = useState(initial);
@@ -145,7 +143,6 @@ export function TalkForm({
       <input type="hidden" name="slot_id" value={v.slot_id} />
       <input type="hidden" name="slot_date" value={v.slot_date} />
       <input type="hidden" name="$confirmed_for" value={confirmedFor} />
-      {next && <input type="hidden" name="$next" value={next} />}
 
       <fieldset className="grid gap-4 sm:grid-cols-2">
         <legend className="mb-3 text-sm font-semibold tracking-wide text-muted-foreground uppercase">Who & where</legend>
@@ -177,8 +174,7 @@ export function TalkForm({
 
       <fieldset className="grid gap-4 sm:grid-cols-2">
         <legend className="mb-3 text-sm font-semibold tracking-wide text-muted-foreground uppercase">What</legend>
-        {field("topic_id", "Topic", select("topic_id", topics, "No specific topic"))}
-        {field("series_id", "Part of a series", select("series_id", series, "Not part of a series"))}
+        {field("topic_id", "Topic", select("topic_id", topics, "The speaker will choose"), "sm:col-span-2")}
         {repeats.length > 0 && <TopicRepeatCallout repeats={repeats} linkTalks className="sm:col-span-2" />}
         {field(
           "title",
@@ -186,10 +182,17 @@ export function TalkForm({
           <Input id="t-title" name="title" required value={v.title} onChange={(e) => { titleTouched.current = true; set({ title: e.target.value }); }} />,
           "sm:col-span-2",
         )}
+      </fieldset>
+
+      <details className="rounded-lg border px-4 py-3" open={!!(err.kind || err.language || err.notes || err.series_id)}>
+        <summary className="cursor-pointer font-medium text-primary">More details</summary>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
         {field("kind", "Type", select("kind", KIND_OPTIONS, "Choose…", true))}
         {field("language", "Language", <Input id="t-language" name="language" value={v.language} onChange={(e) => set({ language: e.target.value })} placeholder="English" />)}
+        {field("series_id", "Part of a series", select("series_id", series, "Not part of a series"))}
         {field("notes", "Notes (shown publicly)", <Textarea id="t-notes" name="notes" rows={3} value={v.notes} onChange={(e) => set({ notes: e.target.value })} />, "sm:col-span-2")}
-      </fieldset>
+        </div>
+      </details>
 
       <fieldset>
         <legend className="mb-2 text-sm font-semibold tracking-wide text-muted-foreground uppercase">Status</legend>
@@ -219,7 +222,7 @@ export function TalkForm({
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-        <Button type="submit" disabled={pending}>{pending ? "Saving…" : id ? "Save changes" : "Schedule talk"}</Button>
+        <Button type="submit" disabled={pending}>{pending ? "Saving…" : id ? "Save changes" : "Add talk"}</Button>
         {id && (
           <Button
             type="button"

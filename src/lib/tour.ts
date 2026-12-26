@@ -14,7 +14,7 @@ export type TourStep = {
 };
 
 /** Bump the version to show a changed tour again to people who saw the old one. */
-export const tourSeenKey = (role: TourRole) => `masjid-calendar:tour:${role}:${role === "speaker" ? "v2" : "v1"}`;
+export const tourSeenKey = (role: TourRole) => `masjid-calendar:tour:${role}:v2`;
 
 /** Event that starts the tour from anywhere (the guide's "Take the tour" button). */
 export const START_TOUR_EVENT = "masjid-calendar:start-tour";
@@ -50,38 +50,38 @@ export const TOURS: Record<TourRole, TourStep[]> = {
       body: "This calendar keeps every masjid’s talks in one place: who speaks, where, when, and on what. Here’s a one-minute look at what you can do.",
     },
     {
-      target: "dashboard-stats",
+      target: "schedule-list",
       path: "/admin",
-      title: "What needs attention",
-      body: "Your dashboard looks four weeks ahead and counts open slots, talks without a speaker, double-bookings, and topics two speakers are covering close together. Gold cards need a look.",
+      title: "Your schedule",
+      body: "Talks and dates that still need a speaker, together, for the next four weeks. Tap one and everything about it opens beside the list: book someone, change them, or see who has confirmed.",
+    },
+    {
+      target: "schedule-filters",
+      path: "/admin",
+      title: "What needs you",
+      body: "See only the dates without a speaker, or the ones waiting for a masjid. Worth a look appears when two talks overlap or a topic repeats.",
     },
     {
       target: "schedule-talk",
       path: "/admin",
-      title: "Schedule a talk",
-      body: "Add a khutbah, lecture or class here. Keep it as a draft until it’s settled: drafts stay off the shared schedule.",
-    },
-    {
-      target: "open-slots",
-      path: "/admin",
-      title: "Fill the open slots",
-      body: "Recurring slots, like a weekly halaqa, wait here until someone is booked. Speakers who said they’re free at that time are listed — pick a name to book them.",
+      title: "Add a talk",
+      body: "For a one-off khutbah, lecture or class. Weekly times appear on the schedule by themselves.",
     },
     {
       target: "admin-nav",
       path: "/admin",
-      title: "Everything you manage",
-      body: "Masjids, speakers, series, topics and recurring slots live here. Put a speaker’s email on their profile and they can sign in to share their availability. Islamic dates lets you shift a date once the moon is sighted.",
+      title: "Everything else",
+      body: "Speakers has contact details and free times. Masjids has weekly times and the people who confirm. Topics, Islamic dates, emails and organizers are in Settings.",
     },
     ...sharedSteps,
     {
       target: "help",
       title: "Come back any time",
-      body: "The guide explains every screen, and you can take this tour again from there. My account brings you back to your dashboard.",
+      body: "The guide explains every screen, and you can take this tour again from there. My account brings you back to your schedule.",
     },
     {
       title: "You’re all set",
-      body: "JazakAllahu khairan for organizing. Start with the dashboard: it always shows what to do next.",
+      body: "JazakAllahu khairan for organizing. Start with the schedule: it always shows which dates need you.",
     },
   ],
   speaker: [

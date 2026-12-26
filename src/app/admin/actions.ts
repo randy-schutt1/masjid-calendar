@@ -89,6 +89,8 @@ export async function saveSettings(_prev: FormState, formData: FormData): Promis
 
 // ------------------------------------------------------------ simple entities
 
+const masjidOf = (row: unknown) => (row as { masjid_id: string }).masjid_id;
+
 export async function saveEntity(entity: EntityKey, id: string | null, _prev: FormState, formData: FormData): Promise<FormState> {
   if (!isEntityKey(entity)) return { error: "Unknown type." };
   const { supabase } = await requireOrganizer();
@@ -96,14 +98,15 @@ export async function saveEntity(entity: EntityKey, id: string | null, _prev: Fo
   const parsed = def.schema.safeParse(formObject(formData));
   if (!parsed.success) return { error: "Please fix the highlighted fields.", fieldErrors: fieldErrors(parsed.error) };
 
-  const query = id ? supabase.from(def.table).update(parsed.data).eq("id", id) : supabase.from(def.table).insert(parsed.data);
-  const { error } = await query;
+  const { data, error } = await (id ? supabase.from(def.table).update(parsed.data).eq("id", id) : supabase.from(def.table).insert(parsed.data)).select("id").single();
   if (error) return { error: error.message };
   if (entity === "slots" && id) {
     const { moved, unlinked } = await syncSlotTalks(supabase, id);
-    redirect(`/admin/slots?saved=1&moved=${moved}&unlinked=${unlinked}`);
+    redirect(`/admin/masjids/${masjidOf(parsed.data)}?saved=1&moved=${moved}&unlinked=${unlinked}`);
   }
-  redirect(`/admin/${entity}?saved=1`);
+  // Weekly times belong to a masjid, so they go back to it. A speaker or masjid opens on its own page.
+  if (entity === "slots") redirect(`/admin/masjids/${masjidOf(parsed.data)}?saved=1`);
+  redirect(entity === "speakers" || entity === "masjids" ? `/admin/${entity}/${data.id}?saved=1` : `/admin/${entity}?saved=1`);
 }
 
 /**
@@ -142,7 +145,7 @@ export async function deleteEntity(entity: EntityKey, id: string): Promise<FormS
   const { supabase } = await requireOrganizer();
   const { error } = await supabase.from(ENTITIES[entity].table).delete().eq("id", id);
   if (error) return { error: error.message };
-  redirect(`/admin/${entity}?deleted=1`);
+  redirect(`/admin/${entity === "slots" ? "masjids" : entity}?deleted=1`);
 }
 
 // ---------------------------------------------------------------------- talks
@@ -182,12 +185,11 @@ export async function saveTalk(id: string | null, _prev: FormState, formData: Fo
     ? await supabase.from("events").update(row).eq("id", id).select("id").single()
     : await supabase.from("events").insert(row).select("id").single();
   if (error) {
-    if (error.code === "23505") return { error: "That recurring slot already has a talk on this date." };
+    if (error.code === "23505") return { error: "That weekly time already has a talk on this date." };
     return { error: error.message };
   }
   after(deliverNotifications);
-  const next = String(formData.get("$next") || "");
-  redirect(next.startsWith("/admin") ? next : `/admin/talks?saved=${data.id}`);
+  redirect(`/admin?talk=${data.id}`);
 }
 
 export async function deleteTalk(id: string): Promise<FormState> {
@@ -195,7 +197,7 @@ export async function deleteTalk(id: string): Promise<FormState> {
   const { error } = await supabase.from("events").delete().eq("id", id);
   if (error) return { error: error.message };
   after(deliverNotifications);
-  redirect("/admin/talks?deleted=1");
+  redirect("/admin?deleted=1");
 }
 
 export type Conflict = { id: string; title: string; starts_at: string; ends_at: string; reason: "speaker" | "masjid"; masjid: string | null; speaker: string | null };
@@ -237,7 +239,7 @@ export async function findConflicts(input: { date: string; start: string; end: s
 
 // ------------------------------------------------- schedule board quick edits
 
-export type QuickResult = { ok: boolean; error?: string; conflicts?: Conflict[] };
+export type QuickResult = { ok: boolean; error?: string; conflicts?: Conflict[]; /** The talk that was made. */ id?: string };
 
 const guidOrNull = z.union([z.guid(), z.literal(""), z.null()]).transform((v) => v || null);
 
@@ -266,7 +268,7 @@ export async function fillSlot(slotId: string, date: string, speakerId: string):
   const ids = z.object({ slotId: z.guid(), speakerId: z.guid(), date: z.string().refine(isIsoDate) }).safeParse({ slotId, speakerId, date });
   if (!ids.success) return { ok: false, error: "Unknown slot, date or speaker." };
   const { data: slot } = await supabase.from("recurring_slots").select("*").eq("id", slotId).maybeSingle();
-  if (!slot) return { ok: false, error: "That recurring slot no longer exists." };
+  if (!slot) return { ok: false, error: "That weekly time no longer exists." };
   const startsAt = zonedToUtc(date, String(slot.start_time).slice(0, 5));
   const endsAt = new Date(startsAt.getTime() + slot.duration_min * 60_000);
   const { data, error } = await supabase
@@ -286,7 +288,7 @@ export async function fillSlot(slotId: string, date: string, speakerId: string):
     .single();
   if (error) return { ok: false, error: error.code === "23505" ? "That slot was already filled." : error.message };
   after(deliverNotifications);
-  return { ok: true, conflicts: await conflictsFor(supabase, startsAt, endsAt, speakerId, slot.masjid_id, data.id) };
+  return { ok: true, id: data.id, conflicts: await conflictsFor(supabase, startsAt, endsAt, speakerId, slot.masjid_id, data.id) };
 }
 
 /** Moves a talk to another day, keeping its time of day and length. The masjid is asked about the new day. */
@@ -311,6 +313,34 @@ export async function moveTalk(eventId: string, newDate: string): Promise<QuickR
   if (error) return { ok: false, error: error.message };
   after(deliverNotifications);
   return { ok: true, conflicts: await conflictsFor(supabase, startsAt, endsAt, e.speaker_id, e.masjid_id, e.id) };
+}
+
+/** Calls a talk off, or puts it back. Put back, the masjid is asked again. */
+export async function setTalkCancelled(eventId: string, cancelled: boolean): Promise<QuickResult> {
+  const { supabase } = await requireOrganizer();
+  if (!z.guid().safeParse(eventId).success) return { ok: false, error: "Unknown talk." };
+  const { data: talk } = await supabase.from("events").select("outside_speaker").eq("id", eventId).maybeSingle();
+  // Someone the masjid booked itself needs no asking.
+  const back = talk?.outside_speaker ? "confirmed" : "held";
+  const change = supabase.from("events").update({ status: cancelled === true ? "cancelled" : back }).eq("id", eventId);
+  const { data, error } = await (cancelled === true ? change.neq("status", "cancelled") : change.eq("status", "cancelled")).select("id");
+  if (error) return { ok: false, error: error.message };
+  if (!data.length) return { ok: false, error: "Someone already changed that talk." };
+  after(deliverNotifications);
+  return { ok: true };
+}
+
+/** Whether a speaker is told about open dates at a masjid. Speakers can change it themselves. */
+export async function setSpeakerMasjid(speakerId: string, masjidId: string, on: boolean): Promise<QuickResult> {
+  const { supabase } = await requireOrganizer();
+  if (!z.guid().safeParse(speakerId).success || !z.guid().safeParse(masjidId).success) return { ok: false, error: "Unknown speaker or masjid." };
+  const table = supabase.from("speaker_masjids");
+  const { error } = on
+    ? await table.upsert({ speaker_id: speakerId, masjid_id: masjidId }, { ignoreDuplicates: true })
+    : await table.delete().eq("speaker_id", speakerId).eq("masjid_id", masjidId);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 /** Swaps the speakers of two talks. */
@@ -359,7 +389,7 @@ export async function addMasjidPerson(masjidId: string, _prev: FormState, formDa
   const { error } = await supabase.from("masjid_people").insert({ masjid_id: masjidId, ...parsed.data });
   if (error) return { error: error.code === "23505" ? "That address is already on this masjid’s list." : error.message };
   after(deliverNotifications);
-  revalidatePath("/admin/confirmations");
+  revalidatePath("/", "layout");
   return { ok: true, message: `${parsed.data.name} added.` };
 }
 
@@ -369,7 +399,7 @@ export async function setPersonConfirms(personId: string, confirms: boolean): Pr
   const { error } = await supabase.from("masjid_people").update({ confirms }).eq("id", personId);
   if (error) return { ok: false, error: error.message };
   after(deliverNotifications);
-  revalidatePath("/admin/confirmations");
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 
@@ -378,7 +408,7 @@ export async function removeMasjidPerson(personId: string): Promise<QuickResult>
   if (!z.guid().safeParse(personId).success) return { ok: false, error: "Unknown person." };
   const { error } = await supabase.from("masjid_people").delete().eq("id", personId);
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/admin/confirmations");
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 
@@ -389,7 +419,7 @@ export async function resetMasjidLink(masjidId: string): Promise<QuickResult> {
   const token = (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, "");
   const { error } = await supabase.from("masjid_links").update({ token }).eq("masjid_id", masjidId);
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/admin/confirmations");
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 
