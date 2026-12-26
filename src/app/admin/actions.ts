@@ -7,7 +7,8 @@ import { z } from "zod";
 import { requireOrganizer } from "@/lib/auth";
 import { ENTITIES, isEntityKey, type EntityKey } from "@/lib/entities";
 import { deliverNotifications, emailReady } from "@/lib/notify/send";
-import { slotMatches, type RecurringSlot } from "@/lib/recurrence";
+import { AFTER_MAGHRIB, afterMaghrib } from "@/lib/maghrib";
+import { slotMatches, slotStart, type RecurringSlot } from "@/lib/recurrence";
 import { isIsoDate, timeInZone, todayInZone, zonedToUtc } from "@/lib/time";
 
 type Supabase = Awaited<ReturnType<typeof requireOrganizer>>["supabase"];
@@ -117,11 +118,10 @@ export async function saveEntity(entity: EntityKey, id: string | null, _prev: Fo
  */
 async function syncSlotTalks(supabase: Supabase, slotId: string): Promise<{ moved: number; unlinked: number }> {
   const [{ data: slot }, { data: talks }] = await Promise.all([
-    supabase.from("recurring_slots").select("*").eq("id", slotId).single(),
-    supabase.from("events").select("id, slot_date, starts_at, ends_at").eq("slot_id", slotId).gte("slot_date", todayInZone()),
+    supabase.from("recurring_slots").select("*, masjid:masjids(*)").eq("id", slotId).single(),
+    supabase.from("events").select("*").eq("slot_id", slotId).gte("slot_date", todayInZone()),
   ]);
   if (!slot || !talks?.length) return { moved: 0, unlinked: 0 };
-  const hhmm = String(slot.start_time).slice(0, 5);
   let moved = 0;
   let unlinked = 0;
   for (const t of talks) {
@@ -131,10 +131,10 @@ async function syncSlotTalks(supabase: Supabase, slotId: string): Promise<{ move
       unlinked++;
       continue;
     }
-    const startsAt = zonedToUtc(t.slot_date, hhmm);
+    const startsAt = slotStart(slot as RecurringSlot, t.slot_date);
     const endsAt = new Date(startsAt.getTime() + slot.duration_min * 60_000);
-    if (startsAt.getTime() === new Date(t.starts_at).getTime() && endsAt.getTime() === new Date(t.ends_at).getTime()) continue;
-    await supabase.from("events").update({ starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString() }).eq("id", t.id);
+    if (startsAt.getTime() === new Date(t.starts_at).getTime() && endsAt.getTime() === new Date(t.ends_at).getTime() && t.after_maghrib === slot.after_maghrib) continue;
+    await supabase.from("events").update({ starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(), after_maghrib: slot.after_maghrib }).eq("id", t.id);
     moved++;
   }
   return { moved, unlinked };
@@ -166,6 +166,7 @@ const talkSchema = z
     date: z.string().refine(isIsoDate, "Pick a date"),
     start: z.string().regex(/^\d{2}:\d{2}$/, "Enter a start time"),
     end: z.string().regex(/^\d{2}:\d{2}$/, "Enter an end time"),
+    after_maghrib: z.enum(["", ...AFTER_MAGHRIB.map((o) => o.value)]).transform((v) => (v ? Number(v) : null)),
     status: z.enum(["draft", "held", "confirmed", "cancelled"]),
     notes: z.string().trim().max(3000).transform((v) => v || null),
   })
@@ -267,9 +268,9 @@ export async function fillSlot(slotId: string, date: string, speakerId: string):
   const { supabase } = await requireOrganizer();
   const ids = z.object({ slotId: z.guid(), speakerId: z.guid(), date: z.string().refine(isIsoDate) }).safeParse({ slotId, speakerId, date });
   if (!ids.success) return { ok: false, error: "Unknown slot, date or speaker." };
-  const { data: slot } = await supabase.from("recurring_slots").select("*").eq("id", slotId).maybeSingle();
+  const { data: slot } = await supabase.from("recurring_slots").select("*, masjid:masjids(*)").eq("id", slotId).maybeSingle();
   if (!slot) return { ok: false, error: "That weekly time no longer exists." };
-  const startsAt = zonedToUtc(date, String(slot.start_time).slice(0, 5));
+  const startsAt = slotStart(slot as RecurringSlot, date);
   const endsAt = new Date(startsAt.getTime() + slot.duration_min * 60_000);
   const { data, error } = await supabase
     .from("events")
@@ -295,9 +296,9 @@ export async function fillSlot(slotId: string, date: string, speakerId: string):
 export async function moveTalk(eventId: string, newDate: string): Promise<QuickResult> {
   const { supabase } = await requireOrganizer();
   if (!z.guid().safeParse(eventId).success || !isIsoDate(newDate)) return { ok: false, error: "Unknown talk or date." };
-  const { data: e } = await supabase.from("events").select("*").eq("id", eventId).maybeSingle();
+  const { data: e } = await supabase.from("events").select("*, masjid:masjids(*)").eq("id", eventId).maybeSingle();
   if (!e) return { ok: false, error: "That talk no longer exists." };
-  const startsAt = zonedToUtc(newDate, timeInZone(new Date(e.starts_at)));
+  const startsAt = afterMaghrib(newDate, e.after_maghrib, e.masjid) ?? zonedToUtc(newDate, timeInZone(new Date(e.starts_at)));
   const endsAt = new Date(startsAt.getTime() + (new Date(e.ends_at).getTime() - new Date(e.starts_at).getTime()));
   // A talk moved off its recurring slot's date no longer fills that slot.
   const keepsSlot = e.slot_id && e.slot_date === newDate;
