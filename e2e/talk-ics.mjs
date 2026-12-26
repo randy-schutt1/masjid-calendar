@@ -52,7 +52,7 @@ try {
   const noTour = (c) =>
     c.addInitScript(() => {
       try {
-        for (const r of ["organizer", "speaker"]) localStorage.setItem(`masjid-calendar:tour:${r}:v1`, "done");
+        for (const r of ["organizer", "speaker"]) for (const v of ["v1", "v2"]) localStorage.setItem(`masjid-calendar:tour:${r}:${v}`, "done");
       } catch {}
     });
   async function ctx(engine, session, opts = {}) {

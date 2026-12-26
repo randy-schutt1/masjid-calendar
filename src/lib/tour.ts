@@ -14,7 +14,7 @@ export type TourStep = {
 };
 
 /** Bump the version to show a changed tour again to people who saw the old one. */
-export const tourSeenKey = (role: TourRole) => `masjid-calendar:tour:${role}:v1`;
+export const tourSeenKey = (role: TourRole) => `masjid-calendar:tour:${role}:${role === "speaker" ? "v2" : "v1"}`;
 
 /** Event that starts the tour from anywhere (the guide's "Take the tour" button). */
 export const START_TOUR_EVENT = "masjid-calendar:start-tour";
@@ -27,13 +27,13 @@ const sharedSteps: TourStep[] = [
     target: "filters",
     path: "/",
     title: "The shared schedule",
-    body: "Everyone invited sees this: the next four weeks of talks across every masjid. Narrow it by masjid, speaker, topic or type.",
+    body: "Everyone invited sees this: every talk across our masjids, and the dates that still need a speaker. Narrow it by masjid, speaker, topic or type, or look back at past talks.",
   },
   {
     target: "main-nav",
     path: "/",
     title: "Other ways to look",
-    body: "Switch to a month calendar, browse by masjid, speaker or series, or see the Islamic dates coming up.",
+    body: "Switch to a month calendar, browse by masjid, open stored speeches, or see the Islamic dates coming up.",
   },
   {
     target: "subscribe",
@@ -90,22 +90,28 @@ export const TOURS: Record<TourRole, TourStep[]> = {
       body: "This calendar keeps every masjid’s talks in one place: who speaks, where, when, and on what. Here’s a one-minute look at what you can do as a speaker.",
     },
     {
-      target: "availability",
-      path: "/me",
-      title: "When you can speak",
-      body: "Add the days and times that suit you, at one masjid or any. Organizers see them when filling open slots; no one else can.",
-    },
-    {
       target: "my-talks",
       path: "/me",
-      title: "Choose your topics",
-      body: "Talks you’re booked for appear here. Pick a topic or type a new one — if another speaker has a similar topic at the same masjid within two weeks, you’ll see a note.",
+      title: "Your talks",
+      body: "Say you’ll be there, or give the date back if you can’t make it. Pick a topic and add your speech. If another speaker has a similar topic at the same masjid within two weeks, you’ll see a note.",
+    },
+    {
+      target: "open-dates",
+      path: "/me",
+      title: "Take a date that needs a speaker",
+      body: "The first speaker to press “I’ll take it” gets the date, and the masjid confirms. Want a different day? Ask the organizers for it here.",
+    },
+    {
+      target: "my-masjids",
+      path: "/me/details",
+      title: "Where you’ll speak",
+      body: "Tick the masjids you’re willing to speak at, and you’ll get an email when one of them needs someone. Add the days you’re away here too, so you aren’t asked.",
     },
     {
       target: "my-topics",
-      path: "/me",
-      title: "Your topic history",
-      body: "Every topic you’ve chosen is kept here, with where and when, so you can see what you’ve already covered.",
+      path: "/speeches",
+      title: "Speeches and topics",
+      body: "Every topic you’ve covered is listed here, along with your speeches and the ones other speakers share for you to reuse.",
     },
     ...sharedSteps,
     {
@@ -115,7 +121,7 @@ export const TOURS: Record<TourRole, TourStep[]> = {
     },
     {
       title: "You’re all set",
-      body: "JazakAllahu khairan. Adding your availability first helps the organizers most.",
+      body: "JazakAllahu khairan. Start by choosing your masjids under My details.",
     },
   ],
 };

@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 ## [Unreleased]
 
 ### Added
+- Speakers fill open dates themselves: "I'll take it" gives the date to the first speaker who presses it, and the masjid confirms.
+- Speakers choose the masjids they'll speak at and are emailed when one of them needs someone; they can mark dates they're away.
+- Speakers can ask for a date that isn't open. Organizers approve it, suggest another, or say no, from the dashboard.
+- "I'll be there" and "I can't make it" on a speaker's own talks. A date given back opens again and the organizers hear why.
+- Speeches: add a PDF, Word or text file (or pasted text) to a talk. Others can reuse it unless it is kept private.
+- The first page is now "All talks": everything coming up, past talks, open dates, and a "My talks" filter.
+- A masjid is emailed a week ahead about dates that still have no speaker.
+- Speakers edit their own profile. Organizers get a Settings page for the new emails.
+- `npm run test:speakers` (55 checks). Needs migration `20261226010000_speakers_in_charge.sql`, applied before the merge.
 - A new booking is on hold until the masjid's own contact confirms it. The contact answers from a private link, without an account: confirm, or say who they already have, which closes the date.
 - The masjid can also mark dates it filled itself, so nobody books them here.
 - Each masjid has its own list of people who get its booking news, and who among them can confirm. Admins and the speaker get it too; a masjid with nobody listed tells every organizer.

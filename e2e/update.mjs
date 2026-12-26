@@ -45,7 +45,7 @@ await context.addCookies(await signedInCookies(url));
 // The first-visit tour would cover the page; this test is about freshness.
 await context.addInitScript(() => {
   try {
-    for (const role of ["organizer", "speaker"]) localStorage.setItem(`masjid-calendar:tour:${role}:v1`, "done");
+    for (const role of ["organizer", "speaker"]) for (const v of ["v1", "v2"]) localStorage.setItem(`masjid-calendar:tour:${role}:${v}`, "done");
   } catch {}
 });
 const page = await context.newPage();
@@ -95,7 +95,7 @@ try {
   await toFront();
   await sleep(3000);
   check("with something typed into a form: no reload", (await sameLoad()) && (await page.inputValue('input[name="email"]')) === "half-typed@");
-  await page.getByRole("link", { name: "Upcoming" }).click();
+  await page.getByRole("link", { name: "All talks" }).click();
   await page.waitForURL(`${url}/`);
   await toFront();
   check("once the form is left: the new build takes over", await until(async () => (await runningBuild()) === three), await runningBuild());

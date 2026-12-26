@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 export { kindLabel } from "./kind-label";
 import { kindLabel } from "./kind-label";
 
-export function EventCard({ event, editHref, showDate = false }: { event: TalkEvent; editHref?: string; showDate?: boolean }) {
+export function EventCard({ event, editHref, showDate = false, mine = false }: { event: TalkEvent; editHref?: string; showDate?: boolean; mine?: boolean }) {
   const cancelled = event.status === "cancelled";
   const color = event.masjid?.color ?? "#0f766e";
   return (
@@ -29,13 +29,14 @@ export function EventCard({ event, editHref, showDate = false }: { event: TalkEv
       </div>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-1.5">
+          {mine && <Badge>You</Badge>}
           <Badge variant="secondary">{kindLabel(event.kind)}</Badge>
           {event.status === "draft" && <Badge variant="outline">Draft</Badge>}
           {event.status === "held" && <Badge variant="outline" className="border-gold bg-gold-soft text-accent-foreground">Waiting for the masjid</Badge>}
           {cancelled && <Badge variant="destructive">Cancelled</Badge>}
           {event.language && event.language !== "English" && <Badge variant="outline">{event.language}</Badge>}
         </div>
-        <h3 className={cn("font-heading text-lg leading-snug font-semibold", cancelled && "line-through")}>{event.title}</h3>
+        <h3 className={cn("font-heading text-lg leading-snug font-semibold", cancelled && "line-through")}><Link href={`/talks/${event.id}`} className="hover:underline">{event.title}</Link></h3>
         <p className="text-sm text-muted-foreground">
           {event.speaker ? (
             <Link href={`/speakers/${event.speaker.id}`} className="font-medium text-foreground hover:underline">
@@ -67,6 +68,7 @@ export function EventCard({ event, editHref, showDate = false }: { event: TalkEv
           </p>
         )}
       </div>
+      {editHref && event.speaker_confirmed_at && event.status !== "cancelled" && <Badge variant="outline" className="self-start">Speaker said yes</Badge>}
       {editHref && (
         <Link href={editHref} className="self-start text-xs font-medium text-primary hover:underline">
           Edit

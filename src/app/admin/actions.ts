@@ -29,6 +29,64 @@ function formObject(formData: FormData) {
   return obj;
 }
 
+// -------------------------------------------------- speakers asking for dates
+
+const ANSWER_ERRORS: Record<string, string> = {
+  answered: "That request was already answered. Reload the page.",
+  busy: "The speaker already has a talk at that time.",
+  overlap: "The masjid already has a talk at that time.",
+  bad_time: "Pick a time in the coming year that ends after it starts.",
+  past: "That date has passed.",
+};
+
+const suggestionSchema = z
+  .object({ masjid_id: z.guid(), date: z.string().refine(isIsoDate), start: z.string().regex(/^\d{2}:\d{2}$/), end: z.string().regex(/^\d{2}:\d{2}$/) })
+  .refine((v) => v.end > v.start);
+
+/** Yes, no, or another date for a speaker's request. A yes asks the masjid. */
+export async function answerDateRequest(
+  id: string,
+  answer: "approve" | "decline" | "counter",
+  note = "",
+  suggestion?: { masjid_id: string; date: string; start: string; end: string },
+): Promise<QuickResult> {
+  const { supabase } = await requireOrganizer();
+  const known = z.object({ id: z.guid(), answer: z.enum(["approve", "decline", "counter"]) }).safeParse({ id, answer });
+  if (!known.success) return { ok: false, error: "Unknown request." };
+  const other = answer === "counter" ? suggestionSchema.safeParse(suggestion) : null;
+  if (other && !other.success) return { ok: false, error: ANSWER_ERRORS.bad_time };
+  const { data, error } = await supabase.rpc("answer_date_request", {
+    p_id: id,
+    p_answer: answer,
+    p_note: String(note).slice(0, 500) || null,
+    ...(other?.success && {
+      p_masjid: other.data.masjid_id,
+      p_starts_at: zonedToUtc(other.data.date, other.data.start).toISOString(),
+      p_ends_at: zonedToUtc(other.data.date, other.data.end).toISOString(),
+    }),
+  });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/", "layout");
+  if (data !== "ok") return { ok: false, error: ANSWER_ERRORS[data as string] ?? "Could not save your answer." };
+  after(deliverNotifications);
+  return { ok: true };
+}
+
+/** Which open-date emails go out, and how early. */
+export async function saveSettings(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { supabase } = await requireOrganizer();
+  const days = (max: number) => z.coerce.number().int().min(1).max(max);
+  const parsed = z.object({ tell_speakers_days: days(90), tell_leaders_days: days(30) }).safeParse(formObject(formData));
+  if (!parsed.success) return { error: "Speakers: 1 to 90 days. Masjids: 1 to 30 days." };
+  const { error } = await supabase
+    .from("settings")
+    .update({ ...parsed.data, tell_speakers: formData.get("tell_speakers") === "on", tell_leaders: formData.get("tell_leaders") === "on" })
+    .eq("id", true);
+  if (error) return { error: error.message };
+  revalidatePath("/admin/settings");
+  return { ok: true, message: "Saved." };
+}
+
 // ------------------------------------------------------------ simple entities
 
 export async function saveEntity(entity: EntityKey, id: string | null, _prev: FormState, formData: FormData): Promise<FormState> {

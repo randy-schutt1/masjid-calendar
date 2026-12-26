@@ -5,12 +5,16 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { kindLabel } from "@/components/event-card";
 import { ListSkeleton } from "@/components/page-header";
+import { TakeDate } from "@/components/take-date";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { getSpeakerSession } from "@/lib/auth";
 import { getEvent } from "@/lib/data";
+import { directionsUrl as directionsTo } from "@/lib/directions";
 import { formatHijri, toHijri } from "@/lib/hijri";
 import { isUuid } from "@/lib/params";
-import { dateInZone, formatDate, formatTime } from "@/lib/time";
+import { getSpeech } from "@/lib/speaking";
+import { dateInZone, formatDate, formatTime, requestTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 export default function TalkPage({ params }: PageProps<"/talks/[id]">) {
@@ -28,11 +32,12 @@ async function Talk({ params }: { params: Promise<{ id: string }> }) {
   const e = await getEvent(id);
   if (!e || e.status === "draft") notFound();
   const day = dateInZone(new Date(e.starts_at));
-  const street = e.masjid?.address?.trim();
-  const city = e.masjid?.city?.trim();
-  const directionsUrl = street
-    ? `https://maps.apple.com/directions?destination=${encodeURIComponent(city ? `${street}, ${city}` : street)}`
-    : null;
+  const directionsUrl = directionsTo(e.masjid);
+  const { supabase, speaker } = await getSpeakerSession();
+  const speech = e.speech_id ? await getSpeech(supabase, e.speech_id) : null;
+  const ahead = new Date(e.starts_at).getTime() > requestTime();
+  const own = !!speaker && e.speaker_id === speaker.id && e.status !== "cancelled" && ahead;
+  const needsSpeaker = !!speaker && !e.speaker_id && !e.outside_speaker && e.status !== "cancelled" && ahead;
   return (
     <article className="mx-auto max-w-2xl rounded-2xl border bg-card p-6 sm:p-8">
       <span className="mb-4 block h-1.5 w-16 rounded-full" style={{ background: e.masjid?.color }} />
@@ -43,6 +48,14 @@ async function Talk({ params }: { params: Promise<{ id: string }> }) {
         {e.language && <Badge variant="outline">{e.language}</Badge>}
       </div>
       <h1 className="font-heading text-3xl font-semibold tracking-tight">{e.title}</h1>
+      {own && (
+        <p className="mt-3 text-sm"><Link href="/me" className="font-medium text-primary underline underline-offset-3">Change your topic or speech, or give the date back</Link></p>
+      )}
+      {needsSpeaker && (
+        <div className="mt-4">
+          <TakeDate dateKey={e.id} when={formatDate(day)} masjid={e.masjid?.name ?? "the masjid"} masjidSaidYes />
+        </div>
+      )}
       {e.status === "confirmed" && (
         <div className="mt-4">
           {/* A plain link, not next/link: the file must not be prefetched. At least 44 px tall on phones. */}
@@ -80,7 +93,14 @@ async function Talk({ params }: { params: Promise<{ id: string }> }) {
           <dd className="font-medium">
             {e.speaker ? <Link href={`/speakers/${e.speaker.id}`} className="hover:underline">{[e.speaker.title, e.speaker.full_name].filter(Boolean).join(" ")}</Link> : (e.outside_speaker ?? "To be announced")}
           </dd>
+          {e.speaker && e.speaker_confirmed_at && ahead && e.status !== "cancelled" && <dd className="text-muted-foreground">Said they’ll be there</dd>}
         </div>
+        {speech && (
+          <div>
+            <dt className="text-muted-foreground">Speech</dt>
+            <dd><a href={`/speeches/${speech.id}/file`} className="font-medium text-primary hover:underline">{speech.title}</a></dd>
+          </div>
+        )}
         {(e.topic || e.series) && (
           <div>
             <dt className="text-muted-foreground">Topic</dt>

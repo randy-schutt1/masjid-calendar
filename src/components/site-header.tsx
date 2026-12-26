@@ -39,6 +39,11 @@ async function AccountLinks() {
   );
 }
 
+async function Nav() {
+  await connection();
+  return <MainNav speaker={(await viewerRole()) === "speaker"} />;
+}
+
 export function SiteHeader() {
   return (
     <header className="pattern-stars bg-primary text-primary-foreground">
@@ -69,7 +74,7 @@ export function SiteHeader() {
           </Suspense>
         </div>
         <Suspense fallback={<div className="h-10" />}>
-          <MainNav />
+          <Nav />
         </Suspense>
       </div>
     </header>

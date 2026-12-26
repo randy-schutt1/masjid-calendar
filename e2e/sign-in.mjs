@@ -4,11 +4,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 
-export async function signedInCookies(url, role = "organizer") {
+export async function signedInCookies(url, role = "organizer", email = `e2e-${role}@masjid.test`) {
   process.loadEnvFile(".env.local");
   const { NEXT_PUBLIC_SUPABASE_URL: sbUrl, NEXT_PUBLIC_SUPABASE_ANON_KEY: anon, SUPABASE_SERVICE_ROLE_KEY: service } = process.env;
   if (!/^http:\/\/(127\.0\.0\.1|localhost)/.test(sbUrl ?? "") || !service) throw new Error("needs the local Supabase from .env.local");
-  const email = `e2e-${role}@masjid.test`;
   const admin = createClient(sbUrl, service, { auth: { persistSession: false } });
   const created = await admin.auth.admin.createUser({ email, email_confirm: true });
   const user = created.data.user ?? (await admin.auth.admin.listUsers({ perPage: 1000 })).data.users.find((u) => u.email === email);
