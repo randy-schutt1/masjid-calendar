@@ -63,7 +63,8 @@ export type Series = {
 };
 
 export type EventKind = "khutbah" | "halaqa" | "lecture" | "class" | "special";
-export type EventStatus = "draft" | "confirmed" | "cancelled";
+/** held: waiting for the masjid to confirm the date. */
+export type EventStatus = "draft" | "held" | "confirmed" | "cancelled";
 
 export type TalkEvent = {
   id: string;
@@ -80,6 +81,8 @@ export type TalkEvent = {
   ends_at: string;
   status: EventStatus;
   notes: string | null;
+  /** Someone the masjid booked itself, with no speaker profile here. */
+  outside_speaker?: string | null;
   masjid: Pick<Masjid, "id" | "name" | "color" | "city" | "address"> | null;
   speaker: Pick<Speaker, "id" | "full_name" | "title"> | null;
   topic: Pick<Topic, "id" | "title" | "category"> | null;

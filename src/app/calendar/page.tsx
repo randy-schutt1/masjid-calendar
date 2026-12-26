@@ -225,15 +225,16 @@ function TalkChip({ event }: { event: TalkEvent }) {
   return (
     <Link
       href={`/talks/${event.id}`}
-      className="block rounded border-l-2 px-1 py-0.5 hover:bg-muted"
+      className={cn("block rounded border-l-2 px-1 py-0.5 hover:bg-muted", event.status === "held" && "border-dashed bg-gold-soft")}
       style={{ borderColor: event.masjid?.color }}
-      title={`${time} ${event.title} — ${event.speaker?.full_name ?? "speaker TBA"}, ${event.masjid?.name ?? ""}`}
+      title={`${time} ${event.title} — ${event.speaker?.full_name ?? event.outside_speaker ?? "speaker TBA"}, ${event.masjid?.name ?? ""}`}
     >
       <span className="flex items-center gap-1">
         <span className="tabular-nums text-muted-foreground">{time.replace(":00", "")}</span>
-        <span className="truncate font-semibold">{event.speaker?.full_name ?? "TBA"}</span>
+        <span className="truncate font-semibold">{event.speaker?.full_name ?? event.outside_speaker ?? "TBA"}</span>
       </span>
       <span className="block truncate text-muted-foreground">{event.title}</span>
+      {event.status === "held" && <span className="block font-medium text-accent-foreground">On hold</span>}
       {event.masjid && <span className="block wrap-anywhere font-medium leading-tight">{event.masjid.name}</span>}
     </Link>
   );

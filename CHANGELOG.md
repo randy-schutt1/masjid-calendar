@@ -2,6 +2,26 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semver.
 
+## [Unreleased]
+
+### Added
+- A new booking is on hold until the masjid's own contact confirms it. The contact answers from a private link, without an account: confirm, or say who they already have, which closes the date.
+- The masjid can also mark dates it filled itself, so nobody books them here.
+- Each masjid has its own list of people who get its booking news, and who among them can confirm. Admins and the speaker get it too; a masjid with nobody listed tells every organizer.
+- Emails when someone is booked, confirmed or not available, with two reminders and then a "please call". Optional: off until `RESEND_API_KEY`, `EMAIL_FROM` and `CRON_SECRET` are set.
+- Calendar invitations by email: a confirmed talk goes on the calendars of its speaker and the masjid's people, and later changes or a cancellation update it there.
+- Reminder emails the day before and an hour before each confirmed talk.
+- Organizers: "Waiting for the masjid" on the dashboard and a Confirmations page with each masjid's people and link.
+- `npm run test:confirm` (70 checks).
+
+### Changed
+- Moving a confirmed talk to another date or masjid asks the masjid again.
+
+### Fixed
+- Filling an open slot now warns when that masjid already has another talk at that time. It only checked the speaker.
+
+Needs migration `20261225230000_masjid_confirmation.sql`, applied before the merge. Talks already confirmed stay confirmed.
+
 ## [0.3.0] - 2026-12-11
 
 ### Added

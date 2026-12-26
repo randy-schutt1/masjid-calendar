@@ -6,11 +6,14 @@ import { ListSkeleton, PageHeader } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { getSession } from "@/lib/auth";
 import { getEvents, getSlots } from "@/lib/data";
+import { siteOrigin } from "@/lib/notify/send";
 import { availableSpeakers, type Availability } from "@/lib/availability";
 import { openOccurrences } from "@/lib/recurrence";
 import { toTopicTalk } from "@/lib/topic-data";
 import { findTopicRepeats, REPEAT_WINDOW_DAYS } from "@/lib/topics";
 import { addDays, dateInZone, formatDate, formatTime, timeInZone, todayInZone } from "@/lib/time";
+
+import { WaitingList, type Waiting } from "./waiting-list";
 
 export const metadata = { title: "Organizer dashboard" };
 
@@ -35,11 +38,16 @@ async function Overview() {
   const today = todayInZone();
   const to = addDays(today, 28);
   // Two weeks back too, so a topic repeated soon after a recent talk is caught.
-  const [allEvents, slots, { data: availability }, { data: speakerRows }] = await Promise.all([
+  const [allEvents, slots, { data: availability }, { data: speakerRows }, { data: requests }] = await Promise.all([
     getEvents({ from: addDays(today, -REPEAT_WINDOW_DAYS), to: addDays(to, REPEAT_WINDOW_DAYS), includeDrafts: true, includeCancelled: true }, supabase),
     getSlots(supabase),
     supabase.from("speaker_availability").select("*"),
     supabase.from("speakers").select("id,full_name,title").eq("active", true),
+    // Every unanswered booking, however far ahead.
+    supabase
+      .from("booking_requests")
+      .select("last_asked_at, reminders, event:events(id, title, starts_at, speaker_id, masjid:masjids(name, contact_name, contact_phone, link:masjid_links(token)))")
+      .is("answer", null),
   ]);
   const events = allEvents.filter((e) => {
     const d = dateInZone(new Date(e.starts_at));
@@ -64,7 +72,7 @@ async function Overview() {
   const open = openOccurrences(slots.filter((s) => s.active), events, today, to);
   const masjidOf = (id: string) => slots.find((s) => s.masjid_id === id)?.masjid;
   const drafts = events.filter((e) => e.status === "draft");
-  const noSpeaker = events.filter((e) => !e.speaker_id && e.status !== "cancelled");
+  const noSpeaker = events.filter((e) => !e.speaker_id && !e.outside_speaker && e.status !== "cancelled");
 
   // Overlaps among the scheduled talks (same speaker, or same masjid).
   const live = events.filter((e) => e.status !== "cancelled");
@@ -76,6 +84,27 @@ async function Overview() {
       if (new Date(a.starts_at) >= new Date(b.ends_at)) continue;
       if ((a.speaker_id && a.speaker_id === b.speaker_id) || a.masjid_id === b.masjid_id) clashes.push([a, b]);
     }
+
+  type Request = {
+    last_asked_at: string | null;
+    reminders: number;
+    event: { id: string; title: string; starts_at: string; speaker_id: string | null; masjid: { name: string; contact_name: string | null; contact_phone: string | null; link: { token: string } | null } };
+  };
+  const waiting: Waiting[] = ((requests ?? []) as unknown as Request[])
+    .filter((q) => dateInZone(new Date(q.event.starts_at)) >= today)
+    .sort((a, b) => a.event.starts_at.localeCompare(b.event.starts_at))
+    .map(({ last_asked_at, reminders, event: e }) => ({
+      id: e.id,
+      when: `${formatDate(dateInZone(new Date(e.starts_at)), { weekday: "short", month: "short", day: "numeric" })}, ${formatTime(e.starts_at)}`,
+      speaker: (e.speaker_id && speakerName(e.speaker_id)) || "No speaker yet",
+      title: e.title,
+      masjid: e.masjid.name,
+      contact: [e.masjid.contact_name, e.masjid.contact_phone].filter(Boolean).join(", "),
+      asked: last_asked_at
+        ? `${reminders ? "Last reminded" : "Asked"} ${formatDate(dateInZone(new Date(last_asked_at)), { month: "short", day: "numeric" })}`
+        : "Not asked by email: nobody there is set to confirm",
+      url: e.masjid.link ? `${siteOrigin()}/reply/${e.masjid.link.token}` : null,
+    }));
 
   const stats = [
     { label: "Talks scheduled", value: live.length },
@@ -95,6 +124,13 @@ async function Overview() {
           </div>
         ))}
       </div>
+
+      {waiting.length > 0 && (
+        <section>
+          <h2 className="mb-2 font-semibold">Waiting for the masjid</h2>
+          <WaitingList items={waiting} />
+        </section>
+      )}
 
       {clashes.length > 0 && (
         <section>

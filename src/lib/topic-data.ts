@@ -37,7 +37,7 @@ export function toTopicTalk(e: TalkEvent): NotedTalk {
       date,
       starts_at: e.starts_at,
       masjid: e.masjid?.name ?? null,
-      speaker: e.speaker ? [e.speaker.title, e.speaker.full_name].filter(Boolean).join(" ") : null,
+      speaker: e.speaker ? [e.speaker.title, e.speaker.full_name].filter(Boolean).join(" ") : (e.outside_speaker ?? null),
       topic: e.topic?.title ?? null,
     },
   };

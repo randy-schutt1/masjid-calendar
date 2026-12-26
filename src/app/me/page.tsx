@@ -120,6 +120,7 @@ async function Me() {
                     {t.event.masjid?.name}
                   </span>
                   <Link href={`/talks/${t.id}`} className="text-sm text-primary hover:underline">{t.event.title}</Link>
+                  {t.status === "held" && <span className="rounded-full bg-gold-soft px-2 py-0.5 text-xs text-accent-foreground">Waiting for the masjid to confirm</span>}
                   {t.status === "draft" && <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">Not yet published</span>}
                 </div>
                 <TopicPicker

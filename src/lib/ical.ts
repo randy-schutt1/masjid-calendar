@@ -67,7 +67,7 @@ function timedEventLines(e: IcalTimed, now: Date): string[] {
   return lines;
 }
 
-export type IcalTalk = Pick<TalkEvent, "id" | "title" | "starts_at" | "ends_at" | "status" | "notes" | "masjid" | "speaker" | "topic" | "series">;
+export type IcalTalk = Pick<TalkEvent, "id" | "title" | "starts_at" | "ends_at" | "status" | "notes" | "masjid" | "speaker" | "topic" | "series" | "outside_speaker">;
 
 const filled = (v: string | null | undefined): v is string => typeof v === "string" && v.trim() !== "";
 
@@ -75,11 +75,12 @@ const filled = (v: string | null | undefined): v is string => typeof v === "stri
 export function talkToIcal(e: IcalTalk, origin: string): IcalTimed {
   const location = [e.masjid?.name, e.masjid?.address, e.masjid?.city].filter(filled).join(", ");
   const description = [e.topic?.title, e.series && `Part of ${e.series.title}`, e.notes, `${origin}/talks/${e.id}`].filter(filled).join("\n");
+  const speaker = e.speaker?.full_name ?? e.outside_speaker;
   return {
     uid: `${e.id}@${new URL(origin).host}`,
     start: new Date(e.starts_at),
     end: new Date(e.ends_at),
-    summary: e.speaker ? `${e.title} — ${e.speaker.full_name}` : e.title,
+    summary: speaker ? `${e.title} — ${speaker}` : e.title,
     ...(location && { location }),
     description,
     cancelled: e.status === "cancelled",
@@ -90,6 +91,35 @@ export function talkToIcal(e: IcalTalk, origin: string): IcalTimed {
 export function buildEvent(event: IcalTimed, now = new Date()): string {
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Masjid Calendar//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", ...timedEventLines(event, now), "END:VCALENDAR"];
   return lines.map(foldLine).join("\r\n") + "\r\n";
+}
+
+export type Invitation = {
+  method: "REQUEST" | "CANCEL";
+  /** Must grow with every change, or calendars ignore it. */
+  sequence: number;
+  organizer: { name: string; email: string };
+  /** Only ever the person it is sent to, so guests don't see each other's addresses. */
+  guest: string;
+};
+
+/**
+ * One talk as an emailed invitation (RFC 6047): mail programs put it on the
+ * guest's calendar, and later ones with the same UID change or remove it.
+ * The alarms are for calendars that keep them. Google ignores a sender's
+ * reminders, which is why the app also emails its own.
+ */
+export function buildInvitation(event: IcalTimed, invite: Invitation, now = new Date()): string {
+  const cancel = invite.method === "CANCEL";
+  const lines = timedEventLines({ ...event, cancelled: cancel, updated: now }, now);
+  lines.pop(); // END:VEVENT
+  lines.push(
+    `SEQUENCE:${invite.sequence}`,
+    `ORGANIZER;CN="${invite.organizer.name.replace(/["\r\n]/g, "")}":mailto:${invite.organizer.email}`,
+    `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:${invite.guest}`,
+  );
+  if (!cancel) for (const before of ["P1D", "PT1H"]) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${escapeText(event.summary)}`, `TRIGGER:-${before}`, "END:VALARM");
+  lines.push("END:VEVENT");
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Masjid Calendar//EN", "CALSCALE:GREGORIAN", `METHOD:${invite.method}`, ...lines, "END:VCALENDAR"].map(foldLine).join("\r\n") + "\r\n";
 }
 
 export function buildCalendar(name: string, timed: IcalTimed[], allDay: IcalAllDay[] = [], now = new Date()): string {
