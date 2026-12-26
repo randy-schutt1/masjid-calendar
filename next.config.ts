@@ -17,6 +17,9 @@ const nextConfig: NextConfig = {
       ["/admin/availability", "/admin/speakers"],
       ["/admin/slots", "/admin/masjids"],
       ["/admin/confirmations", "/admin/masjids"],
+      ["/admin/organizers", "/admin/people"],
+      // The masjids' old private links: their people sign in now.
+      ["/reply/:old", "/my-masjid"],
     ].map(([source, destination]) => ({ source, destination, permanent: false })),
   env: { NEXT_PUBLIC_BUILD: build },
   turbopack: {

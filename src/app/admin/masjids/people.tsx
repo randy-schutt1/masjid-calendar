@@ -1,20 +1,21 @@
 "use client";
 
-import { useActionState, useTransition } from "react";
+import { useTransition } from "react";
 import { toast } from "sonner";
-import { CopyButton } from "@/components/copy-button";
+import { AppLink } from "@/components/app-link";
+import { useFormAction } from "@/components/use-form-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { addMasjidPerson, removeMasjidPerson, resetMasjidLink, setPersonConfirms, type FormState, type QuickResult } from "../actions";
+import { addMasjidPerson, removeMasjidPerson, setPersonConfirms, type FormState, type QuickResult } from "../actions";
 
 export type Person = { id: string; name: string; email: string; confirms: boolean };
 
 const check = "size-4 accent-[var(--primary)]";
 
 /** Who hears about a masjid's bookings, and who may confirm them. */
-export function MasjidPeople({ id, name, people, url }: { id: string; name: string; people: Person[]; url: string | null }) {
-  const [state, action, saving] = useActionState<FormState, FormData>(addMasjidPerson.bind(null, id), {});
+export function MasjidPeople({ id, name, people, appLink, canEmail }: { id: string; name: string; people: Person[]; appLink: string; canEmail: boolean }) {
+  const { state, pending: saving, onSubmit } = useFormAction<FormState>(addMasjidPerson.bind(null, id));
   const [pending, start] = useTransition();
   const run = (change: () => Promise<QuickResult>, done: string) =>
     start(async () => {
@@ -43,6 +44,7 @@ export function MasjidPeople({ id, name, people, url }: { id: string; name: stri
                   />
                   Can confirm bookings
                 </label>
+                <AppLink email={p.email} name={p.name} url={appLink} canEmail={canEmail} />
                 <button
                   type="button"
                   disabled={pending}
@@ -57,7 +59,7 @@ export function MasjidPeople({ id, name, people, url }: { id: string; name: stri
           ))}
         </ul>
       )}
-      <form action={action} className="flex flex-wrap items-end gap-3">
+      <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-3">
         <div className="min-w-36 flex-1 space-y-1.5">
           <Label htmlFor={`name-${id}`}>Name</Label>
           <Input id={`name-${id}`} name="name" required maxLength={100} />
@@ -70,24 +72,9 @@ export function MasjidPeople({ id, name, people, url }: { id: string; name: stri
           <input type="checkbox" name="confirms" className={check} />
           Can confirm bookings
         </label>
-        <Button type="submit" variant="outline" disabled={saving}>{saving ? "Adding…" : "Add"}</Button>
+        <Button type="submit" variant="outline" disabled={saving}>{saving ? "Adding…" : canEmail ? "Add and send the app link" : "Add"}</Button>
       </form>
       {(state.error || state.message) && <p aria-live="polite" className={state.error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{state.error ?? state.message}</p>}
-      {url && (
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <CopyButton text={url} label="Copy this masjid’s link" />
-          <button
-            type="button"
-            disabled={pending}
-            className="text-primary underline-offset-2 hover:underline disabled:opacity-50"
-            onClick={() =>
-              confirm(`Make a new link for ${name}? The one they have will stop working.`) && run(() => resetMasjidLink(id), "New link made. Send it to them.")
-            }
-          >
-            Make a new link
-          </button>
-        </div>
-      )}
     </div>
   );
 }

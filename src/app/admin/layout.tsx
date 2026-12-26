@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ListSkeleton } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
-import { getSession, getSpeakerSession } from "@/lib/auth";
+import { getMyMasjids, getSession, getSpeakerSession } from "@/lib/auth";
 import { signOut } from "./actions";
 import { AdminNav } from "./admin-nav";
 
@@ -61,6 +61,7 @@ async function Guard({ children }: { children: React.ReactNode }) {
         <AdminNav />
         <div className="flex items-center gap-4 text-sm text-muted-foreground">
           <span className="hidden text-xs lg:inline">{email}</span>
+          {(await getMyMasjids()).length > 0 && <Link href="/my-masjid" className="text-primary hover:underline">Your masjid</Link>}
           <Link href="/" className="text-primary hover:underline">Shared view</Link>
           <form action={signOut}>
             <button className="text-primary hover:underline">Sign out</button>

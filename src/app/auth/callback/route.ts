@@ -12,9 +12,14 @@ export async function GET(request: NextRequest) {
     const supabase = await createClient({ writeCookies: true });
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      const [{ data: isOrganizer }, { data: speakerId }] = await Promise.all([supabase.rpc("claim_invite"), supabase.rpc("claim_speaker")]);
-      // Speakers who aren't organizers land on their own page, not the organizer screens.
-      const target = !isOrganizer && speakerId && safeNext.startsWith("/admin") ? "/me" : safeNext;
+      const [{ data: isOrganizer }, { data: speakerId }, { data: hasMasjid }] = await Promise.all([
+        supabase.rpc("claim_invite"),
+        supabase.rpc("claim_speaker"),
+        supabase.rpc("claim_masjids"),
+      ]);
+      // Everyone starts on their own page: only organizers on the organizer screens.
+      const own = isOrganizer ? null : speakerId ? "/me" : hasMasjid ? "/my-masjid" : null;
+      const target = own && safeNext.startsWith("/admin") ? own : safeNext;
       const res = NextResponse.redirect(new URL(target, url.origin));
       res.cookies.delete(NEXT_COOKIE);
       return res;

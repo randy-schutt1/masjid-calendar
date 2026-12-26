@@ -38,6 +38,7 @@ const app = spawn("npx", ["next", "start", "-p", String(PORT)], {
 });
 const run = randomUUID().slice(0, 6), contact = `contact-${run}@masjid.test`, speakerMail = `speaker-${run}@masjid.test`, stranger = `stranger-${run}@masjid.test`;
 let masjid, other, speaker, browser, strangerId, adminId;
+const userIds = [];
 try {
   if (!(await until(() => fetch(url + "/version.json").then((r) => r.ok, () => false), 20000))) throw new Error("the app did not start");
   [masjid, other] = await must(db.from("masjids").insert([{ name: `Masjid E2E ${run}`, contact_name: "Br. Test", contact_phone: "555-0100" }, { name: `Other E2E ${run}` }]).select());
@@ -52,6 +53,17 @@ try {
   const page = await desk.newPage();
   const errors = []; page.on("pageerror", (e) => errors.push(e.message));
   const phone = await browser.newContext({ ...devices["iPhone 15"], defaultBrowserType: undefined });
+  // The contact signs in with the address on the masjid's list; so does the watcher.
+  await phone.addCookies(await signedInCookies(url, "leader", contact));
+  const signedInAs = async (email) => {
+    await db.auth.admin.createUser({ email, email_confirm: true }); // no harm when it exists
+    const c = createClient(sb, anonKey, opts), link = await db.auth.admin.generateLink({ type: "magiclink", email });
+    userIds.push(link.data.user.id);
+    const { error } = await c.auth.verifyOtp({ token_hash: link.data.properties.hashed_token, type: "magiclink" });
+    if (error) throw error;
+    return c;
+  };
+  const contactDb = await signedInAs(contact);
   const mob = await phone.newPage(); mob.on("pageerror", (e) => errors.push(e.message));
   const shot = (p, name) => process.env.SHOTS && p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true });
 
@@ -66,12 +78,13 @@ try {
     await row.getByLabel("Name").fill(name);
     await row.getByLabel("Email").fill(email);
     await row.getByLabel("Can confirm bookings").last().setChecked(confirms);
-    await row.getByRole("button", { name: "Add" }).click();
+    await row.getByRole("button", { name: "Add and send the app link" }).click();
     await row.getByText(`${name} added.`).waitFor();
   }
   const people = await must(db.from("masjid_people").select("email, confirms").eq("masjid_id", masjid.id).order("confirms"));
   check("people are saved with who can confirm", people.length === 2 && people[0].email === watcher && people[1].email === contact && people[1].confirms && !people[0].confirms, people);
-  const link = await must(db.from("masjid_links").select("*").eq("masjid_id", masjid.id).single());
+  const welcome = await mailTo(watcher, "Your link to");
+  check("someone added is sent the app link, for their masjid", !!welcome && welcome.text.includes(masjid.name) && /Open the calendar: http\S+/.test(welcome.text), welcome);
   await shot(page, "confirmations");
 
   // Booking an open slot holds it and asks.
@@ -86,17 +99,19 @@ try {
   check("the contact is asked by email", !!ask);
   check("admins are told", !!(await mailTo(admin, `On hold: Speaker ${run}`)));
   const news = await mailTo(watcher, `On hold: Speaker ${run}`);
-  check("the masjid's other people get the news, with no link", !!news && !news.text.includes("http"), news);
+  check("the masjid's other people get the news, with their own page", !!news && news.text.includes("/my-masjid") && !news.text.includes("/talks/"), news);
   check("other masjids' people and other organizers don't", !mails.some((m) => [elsewhere, "e2e-organizer@masjid.test"].includes(m.to[0])));
-  check("whoever confirms is asked once, not also told", mails.filter((m) => m.to[0] === contact).length === 1);
+  check("whoever confirms is asked once, not also told", mails.filter((m) => m.to[0] === contact && !m.subject.startsWith("Your link")).length === 1);
   check("the speaker is told", !!(await mailTo(speakerMail, "On hold")));
-  check("only the contact gets the private link", mails.every((m) => m.to[0] === contact || !JSON.stringify(m).includes(link.token)));
+  check("no email carries a private link", mails.every((m) => !JSON.stringify(m).includes("/reply/")));
   await page.goto(`${url}/admin?show=waiting&month=${month}`);
   check("the schedule lists it as waiting", await page.locator(`[data-event="${held.id}"]`).waitFor().then(() => true, () => false));
   await shot(page, "dashboard");
 
-  // The contact answers from a phone, signed out.
-  const path = new URL(ask.text.match(/https?:\S+\/reply\/\S+/)[0]).pathname;
+  // The contact answers from a phone. The email's link asks for a sign-in first.
+  const path = new URL(ask.text.match(/https?:\S+\/my-masjid/)[0]).pathname;
+  const out = await fetch(url + path, { redirect: "manual" });
+  check("the email's link asks a stranger to sign in, then comes back", out.status === 307 && out.headers.get("location").endsWith("/login?next=%2Fmy-masjid"), out.headers.get("location"));
   await mob.goto(url + path); await mob.waitForLoadState("networkidle");
   await shot(mob, "reply");
   await mob.locator(`[data-booking="${held.id}"]`).getByRole("button", { name: "Confirm" }).click();
@@ -117,7 +132,7 @@ try {
   check("a new date switches the form to Ask the masjid", await page.locator('input[name="status"][value="held"]').isChecked());
   await page.getByRole("button", { name: "Save changes" }).click();
   await until(async () => (await event(held.id)).status === "held");
-  check("a late answer about the old date is refused", (await must(anon.rpc("reply_to_booking", { p_token: link.token, p_event: held.id, p_starts_at: held.starts_at }))) === "changed");
+  check("a late answer about the old date is refused", (await must(contactDb.rpc("masjid_answer", { p_masjid: masjid.id, p_event: held.id, p_starts_at: held.starts_at }))) === "changed");
   for (const to of [speakerMail, watcher]) {
     const m = await mailTo(to, "Off your calendar");
     check("a moved talk comes off calendars until confirmed again", isInvite(m, "CANCEL", 1) && invite(m).includes(`DTSTART:${stamp(held.starts_at)}`), m);
@@ -213,19 +228,75 @@ try {
 
   // Who may do what.
   const x = await must(db.from("events").insert({ masjid_id: masjid.id, speaker_id: speaker.id, title: "Guarded", starts_at: `${slotDate}T23:00:00Z`, ends_at: `${slotDate}T23:30:00Z`, status: "held" }).select().single());
-  const otherLink = await must(db.from("masjid_links").select("token").eq("masjid_id", other.id).single());
-  check("another masjid's link cannot answer", (await must(anon.rpc("reply_to_booking", { p_token: otherLink.token, p_event: x.id, p_starts_at: x.starts_at }))) === "changed" && (await event(x.id)).status === "held");
-  check("a made-up link shows nothing", (await must(anon.rpc("reply_page", { p_token: "0".repeat(64) }))) === null);
-  for (const t of ["masjid_links", "masjid_people", "booking_requests", "outbox", "invites", "talk_reminders", "notify_config"]) { const r = await anon.from(t).select("*"); check(`signed out: no ${t}`, !!r.error || r.data.length === 0); }
+  const answer = { p_masjid: masjid.id, p_event: x.id, p_starts_at: x.starts_at };
+  const watcherDb = await signedInAs(watcher), elsewhereDb = await signedInAs(elsewhere);
+  await must(db.from("masjid_people").update({ confirms: true }).eq("email", elsewhere));
+  check("someone who only gets the news can look but not answer", (await must(watcherDb.rpc("masjid_page", { p_masjid: masjid.id })))?.masjid === masjid.name && (await must(watcherDb.rpc("masjid_answer", answer))) === "not_yours");
+  check("nor fill a date or invite", (await must(watcherDb.rpc("masjid_add_booking", { p_masjid: masjid.id, p_name: "X", p_starts_at: x.starts_at, p_ends_at: x.ends_at }))) === "not_yours" && (await must(watcherDb.rpc("masjid_invite_speaker", { p_masjid: masjid.id, p_name: "X", p_email: `x-${run}@masjid.test` }))) === "not_yours");
+  check("another masjid's leader sees nothing of this one and cannot answer", (await must(elsewhereDb.rpc("masjid_page", { p_masjid: masjid.id }))) === null && (await must(elsewhereDb.rpc("masjid_answer", answer))) === "not_yours");
+  check("nor through their own masjid", (await must(elsewhereDb.rpc("masjid_answer", { ...answer, p_masjid: other.id }))) === "changed" && (await event(x.id)).status === "held");
+  for (const [f, args] of [["my_masjids", {}], ["masjid_page", { p_masjid: masjid.id }], ["masjid_answer", answer], ["claim_masjids", {}], ["send_app_link", { p_email: contact }]]) check(`signed out: no ${f}`, !!(await anon.rpc(f, args)).error);
+  for (const [f, args] of [["masjid_dates", { v: masjid.id }], ["answer_for_masjid", { v_masjid: masjid.id, p_event: x.id, p_starts_at: x.starts_at, p_taken_by: null }], ["queue_app_link", { p_email: contact, p_by: null, p_every: "0" }], ["my_email", {}]]) check(`closed to everyone: ${f}`, !!(await contactDb.rpc(f, args)).error);
+  for (const t of ["events", "masjids", "speakers", "speakers_public", "topics", "speeches", "masjid_people", "organizers", "outbox"]) { const r = await contactDb.from(t).select("*"); check(`a leader reads no ${t} directly`, !!r.error || r.data.length === 0); }
+  check("a leader cannot send app links as an organizer", !!(await contactDb.rpc("send_app_link", { p_email: watcher })).error);
+  for (const t of ["masjid_people", "booking_requests", "outbox", "invites", "talk_reminders", "notify_config"]) { const r = await anon.from(t).select("*"); check(`signed out: no ${t}`, !!r.error || r.data.length === 0); }
   check("the mail queue needs the secret", !!(await anon.rpc("claim_outbox", { p_secret: "wrong" })).error);
   check("internal functions are closed", !!(await anon.rpc("tell_contact", { p_kind: "ask", p_masjid: masjid.id, p_payload: {} })).error);
   const { data: su } = await db.auth.admin.createUser({ email: stranger, password: run + "Aa1!xyz", email_confirm: true }); strangerId = su.user.id;
   const signedIn = createClient(sb, anonKey, opts); await signedIn.auth.signInWithPassword({ email: stranger, password: run + "Aa1!xyz" });
-  for (const t of ["masjid_links", "masjid_people", "booking_requests", "outbox", "invites"]) { const r = await signedIn.from(t).select("*"); check(`uninvited account: no ${t}`, !!r.error || r.data.length === 0); }
-  const spoof = await fetch(url + "/calendar", { headers: { "x-reply-page": "1" }, redirect: "manual" });
-  check("the page header cannot be faked past sign-in", spoof.status === 307, spoof.status);
-  await mob.goto(`${url}/reply/${"0".repeat(64)}`);
-  check("a dead link says so", await mob.getByText("This link no longer works").waitFor().then(() => true, () => false));
+  for (const t of ["masjid_people", "booking_requests", "outbox", "invites"]) { const r = await signedIn.from(t).select("*"); check(`uninvited account: no ${t}`, !!r.error || r.data.length === 0); }
+  const spoof = await fetch(url + "/calendar", { headers: { "x-path": "/my-masjid", "x-reply-page": "1" }, redirect: "manual" });
+  check("a faked header does not get past sign-in", spoof.status === 307, spoof.status);
+  const old = await fetch(`${url}/reply/${"0".repeat(64)}`, { redirect: "manual" });
+  check("an old private link leads to the app link", old.status === 307 && old.headers.get("location") === "/my-masjid", old.headers.get("location"));
+  for (const p of ["/", "/calendar", "/speakers", "/admin", "/me", "/subscribe"]) { await mob.goto(url + p); check(`a leader opening ${p} lands on their masjid`, await mob.waitForURL("**/my-masjid", { timeout: 5000 }).then(() => true, () => false), mob.url()); }
+  check("and has one place in the menu", (await mob.locator('[data-tour="main-nav"] a').allTextContents()).join() === "Your masjid");
+  await mob.goto(`${url}/guide`);
+  check("the guide explains their page only", await mob.getByText("For your masjid").waitFor().then(() => true, () => false) && !(await mob.getByText("For everyone").count()));
+  await mob.goto(`${url}/my-masjid`); await mob.waitForLoadState("networkidle");
+  await shot(mob, "my-masjid");
+
+  // A leader invites a speaker.
+  const invited = `invited-${run}@masjid.test`;
+  const inviteForm = async (name, email) => { await mob.locator("#invite-name").fill(name); await mob.locator("#invite-email").fill(email); await mob.getByRole("button", { name: "Send the app link" }).click(); };
+  await inviteForm(`Invited ${run}`, invited.toUpperCase());
+  await mob.getByText(`Invited ${run} has been sent the app link.`).waitFor();
+  const fresh = await must(db.from("speakers").select("id, full_name, chosen:speaker_masjids(masjid_id)").eq("email", invited).single());
+  check("an invited speaker is added, with that masjid chosen", fresh.full_name === `Invited ${run}` && fresh.chosen.length === 1 && fresh.chosen[0].masjid_id === masjid.id, fresh);
+  const sent = await mailTo(invited, "Your link to");
+  check("they get the app link, and see who invited them", !!sent && sent.text.includes(contact) && sent.text.includes("take dates"), sent);
+  check("admins hear about it", !!(await mailTo(admin, `${masjid.name} invited a speaker`)));
+  check("a second invitation the same day sends nothing", (await must(contactDb.rpc("masjid_invite_speaker", { p_masjid: masjid.id, p_name: "Again", p_email: invited }))) === "recent" && (await must(db.from("speakers").select("id").eq("email", invited))).length === 1);
+  await must(db.from("speakers").update({ active: false }).eq("id", fresh.id));
+  check("a paused speaker stays paused", (await must(contactDb.rpc("masjid_invite_speaker", { p_masjid: masjid.id, p_name: "Again", p_email: invited }))) === "paused");
+
+  // Organizers see who can sign in, and invite.
+  await page.goto(`${url}/admin/organizers`); await page.waitForURL("**/admin/people"); await page.waitForLoadState("networkidle");
+  check("People shows what each person is", (await page.locator(`[data-person="${contact}"]`).textContent()).includes(`Confirms for ${masjid.name}`) && (await page.locator(`[data-person="${watcher}"]`).textContent()).includes("Gets news of"));
+  const lead = `lead-${run}@masjid.test`;
+  await page.locator("#invite-name").fill("New Leader"); await page.locator("#invite-email").fill(lead);
+  check("only admins can invite organizers", !(await page.locator("#invite-role option").allTextContents()).includes("Organizer"));
+  await page.locator("#invite-role").selectOption("leader"); await page.locator("#invite-masjid").selectOption(other.id);
+  await page.getByRole("button", { name: "Add and send the app link" }).click();
+  await page.getByText("New Leader has been sent the app link.").waitFor();
+  check("a new leader can confirm for that masjid", (await must(db.from("masjid_people").select("confirms").eq("email", lead).eq("masjid_id", other.id).single())).confirms && !!(await mailTo(lead, "Your link to")));
+  check("the form starts over after it is sent", (await page.locator("#invite-role").inputValue()) === "speaker" && !(await page.locator("#invite-masjid").count()) && (await page.locator("#invite-name").inputValue()) === "");
+  await page.locator("#invite-name").fill("Twice"); await page.locator("#invite-email").fill(speakerMail);
+  await page.getByRole("button", { name: "Add and send the app link" }).click();
+  await page.getByText("A speaker already has that address.").waitFor();
+  check("a refused invitation keeps what was typed", (await page.locator("#invite-email").inputValue()) === speakerMail);
+  const newRow = page.locator(`[data-person="${lead}"]`);
+  check("and shows as not signed in yet", (await newRow.textContent()).includes("Hasn’t signed in yet"));
+  await newRow.getByRole("button", { name: "Send New Leader the app link" }).click();
+  check("sending again right away is refused", await page.getByText("They were sent it a few minutes ago.").waitFor().then(() => true, () => false));
+  await shot(page, "people");
+
+  // Taking someone off the list ends their access at once.
+  await must(db.from("masjid_people").delete().eq("email", contact).eq("masjid_id", masjid.id));
+  check("someone removed can no longer answer or look", (await must(contactDb.rpc("masjid_answer", answer))) === "not_yours" && (await must(contactDb.rpc("masjid_page", { p_masjid: masjid.id }))) === null);
+  await mob.goto(`${url}/my-masjid`);
+  check("and the app says the calendar is private", await mob.getByText("This calendar is private").waitFor().then(() => true, () => false));
+  await must(db.from("masjid_people").insert({ masjid_id: masjid.id, name: "Br. Contact", email: contact, confirms: true }));
 
   // Held talks stay out of subscribed calendars.
   const { data: org } = await db.from("organizers").select("user_id").eq("email", "e2e-organizer@masjid.test").single();
@@ -251,6 +322,9 @@ try {
   if (speaker) await db.from("speakers").delete().eq("id", speaker.id);
   if (adminId) await db.auth.admin.deleteUser(adminId);
   if (strangerId) await db.auth.admin.deleteUser(strangerId);
+  for (const id of new Set(userIds)) await db.auth.admin.deleteUser(id);
+  await db.from("speakers").delete().eq("email", `invited-${run}@masjid.test`);
+  await db.from("outbox").delete().like("to_email", `%-${run}@masjid.test`);
   if (oldConfig) await db.from("notify_config").upsert(oldConfig); else await db.from("notify_config").delete().eq("id", true);
   console.log(`${n - failed}/${n} passed`);
   process.exit(failed ? 1 : 0);

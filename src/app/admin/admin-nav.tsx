@@ -8,7 +8,7 @@ const LINKS = [
   { href: "/admin", label: "Schedule", also: ["/admin/talks"] },
   { href: "/admin/speakers", label: "Speakers", also: [] },
   { href: "/admin/masjids", label: "Masjids", also: ["/admin/slots"] },
-  { href: "/admin/settings", label: "Settings", also: ["/admin/topics", "/admin/topic-log", "/admin/series", "/admin/islamic-dates", "/admin/organizers"] },
+  { href: "/admin/settings", label: "Settings", also: ["/admin/topics", "/admin/topic-log", "/admin/series", "/admin/islamic-dates", "/admin/people"] },
 ];
 
 export function AdminNav() {
