@@ -32,9 +32,11 @@ async function AccountLinks() {
           Guide
         </Link>
       )}
-      <Link href={role === "speaker" ? "/me" : role === "leader" ? "/my-masjid" : "/admin"} className={pill}>
-        My account
-      </Link>
+      {role && (
+        <Link href={role === "speaker" ? "/me" : role === "leader" ? "/my-masjid" : "/admin"} className={pill}>
+          {role === "organizer" ? "Admin view" : "My account"}
+        </Link>
+      )}
     </div>
   );
 }
@@ -65,9 +67,9 @@ export function SiteHeader() {
                 <span className={`${pill} invisible`} aria-hidden="true">
                   Guide
                 </span>
-                <Link href="/admin" className={pill}>
-                  My account
-                </Link>
+                <span className={`${pill} invisible`} aria-hidden="true">
+                  Admin view
+                </span>
               </div>
             }
           >

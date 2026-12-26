@@ -84,7 +84,7 @@ function Shared({ id, shared }: { id: string; shared: boolean }) {
           start(async () => {
             setOn(next);
             const res = await shareSpeech(id, next);
-            if (res.ok) toast.success(next ? "Other speakers can reuse it" : "Only the speaker and the organizers can open it now");
+            if (res.ok) toast.success(next ? "Other speakers can reuse it" : "Only the speaker and the admins can open it now");
             else toast.error(res.error);
           });
         }}

@@ -24,14 +24,14 @@ export function TalkActions({ eventId, coming }: { eventId: string; coming: bool
           e.preventDefault();
           start(async () => {
             const res = await releaseTalk(eventId, reason);
-            if (res.ok) toast.success("The organizers know, and the date is open for another speaker.");
+            if (res.ok) toast.success("The admins know, and the date is open for another speaker.");
             else toast.error(res.error);
             router.refresh();
           });
         }}
       >
         <label htmlFor={`why-${eventId}`} className="text-sm font-medium">Give this date back?</label>
-        <Input id={`why-${eventId}`} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="Reason for the organizers (optional)" />
+        <Input id={`why-${eventId}`} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="Reason for the admins (optional)" />
         <div className="flex flex-wrap gap-2">
           <Button type="submit" variant="destructive" className="max-sm:h-11" disabled={pending}>{pending ? "Giving it back…" : "Yes, give it back"}</Button>
           <Button type="button" variant="ghost" className="max-sm:h-11" disabled={pending} onClick={() => (setLeaving(false), setReason(""))}>Keep it</Button>

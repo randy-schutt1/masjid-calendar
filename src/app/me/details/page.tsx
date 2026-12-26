@@ -79,7 +79,7 @@ async function Details() {
       <section data-tour="availability" className="space-y-3">
         <div>
           <h2 className="font-heading text-xl font-semibold">When you can speak</h2>
-          <p className="text-sm text-muted-foreground">Organizers see these times when they book someone. Other speakers can’t.</p>
+          <p className="text-sm text-muted-foreground">Admins see these times when they book someone. Other speakers can’t.</p>
         </div>
         <AvailabilityList rows={rows} empty="You haven’t added any times yet. Add the days and times that suit you below." />
         <div className="rounded-xl border bg-card p-4">

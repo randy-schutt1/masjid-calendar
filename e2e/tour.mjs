@@ -80,8 +80,8 @@ async function run(role, device, label) {
     await page.waitForTimeout(1500);
     check(`${label}: not shown again on the next visit`, (await dialog.count()) === 0);
 
-    const account = await page.getByRole("link", { name: "My account" }).getAttribute("href");
-    check(`${label}: My account leads to the right page`, account === (role === "speaker" ? "/me" : "/admin"), account);
+    const account = await page.getByRole("link", { name: role === "speaker" ? "My account" : "Admin view" }).getAttribute("href");
+    check(`${label}: the account button leads to the right page`, account === (role === "speaker" ? "/me" : "/admin"), account);
 
     await page.goto(`${url}/guide`);
     await page.getByRole("button", { name: "Take the tour" }).click();

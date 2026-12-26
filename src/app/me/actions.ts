@@ -12,7 +12,7 @@ export type AvailabilityState = { error?: string; fieldErrors?: Record<string, s
 /** A speaker acting for themself, or an organizer acting for any speaker. */
 async function actor() {
   const s = await getSpeakerSession();
-  if (!s.userId || (!s.organizer && !s.speaker)) throw new Error("Sign in as a speaker or organizer first.");
+  if (!s.userId || (!s.organizer && !s.speaker)) throw new Error("Sign in as a speaker or admin first.");
   return s;
 }
 

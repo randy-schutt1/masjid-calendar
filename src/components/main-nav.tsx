@@ -32,7 +32,8 @@ const YOUR_MASJID: NavLink = { href: "/my-masjid", label: "Your masjid" };
 /** `masjid`: this person is on a masjid's list, whatever else they are. */
 export function MainNav({ role, masjid }: { role: ViewerRole | null; masjid: boolean }) {
   const path = usePathname();
-  if (path.startsWith("/admin")) return null;
+  // Without a role there is nothing to open yet.
+  if (path.startsWith("/admin") || !role) return null;
   const links = role === "leader" ? [YOUR_MASJID] : [...(role === "speaker" ? SPEAKER_LINKS : LINKS), ...(masjid ? [YOUR_MASJID] : [])];
   return (
     <nav data-tour="main-nav" className="-mx-1 flex gap-1 overflow-x-auto pb-1 text-sm [scrollbar-width:none]">

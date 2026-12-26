@@ -20,7 +20,7 @@ export type Mail = {
     contact?: string;
     /** What someone wrote with it: the speaker's note on a request, or the answer to it. */
     note?: string | null;
-    /** Who invited them, for a leader's invitation. */
+    /** Who invited them, or the address someone new signed in with. */
     by?: string | null;
     reason?: string | null;
     /** Mail about several open dates; starts_at is then the first. */
@@ -39,7 +39,7 @@ type Link = { label: string; url: string };
 
 export function renderEmail(mail: Mail, origin: string, siteName: string): { subject: string; text: string; html: string } | null {
   const p = mail.payload;
-  if (mail.kind === "app_link" || mail.kind === "speaker_invited") return renderInvited(mail, origin, siteName);
+  if (mail.kind === "app_link" || mail.kind === "speaker_invited" || mail.kind === "joined") return renderInvited(mail, origin, siteName);
   const when = `${day(p.starts_at)}, ${formatTime(p.starts_at)} to ${formatTime(p.ends_at)}`;
   const date = formatDate(dateInZone(new Date(p.starts_at)), { weekday: "short", month: "short", day: "numeric" });
   const who = p.speaker ?? "A speaker to be announced";
@@ -158,12 +158,12 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
       break;
     case "request_countered":
       subject = `Another date suggested: ${date} at ${masjid}`;
-      lines = [`You asked to speak on ${day(p.was ?? p.starts_at)}. The organizers suggest ${masjid} on ${when} instead.`, ...(p.reason ? [`Their note: ${p.reason}`] : [])];
+      lines = [`You asked to speak on ${day(p.was ?? p.starts_at)}. The admins suggest ${masjid} on ${when} instead.`, ...(p.reason ? [`Their note: ${p.reason}`] : [])];
       link = { ...mine, label: "Accept or decline" };
       break;
     case "request_declined":
       subject = `Not possible: ${date} at ${masjid}`;
-      lines = [`You asked to speak at ${masjid} on ${when}. The organizers can’t make that date work.`, ...(p.reason ? [`Their note: ${p.reason}`] : [])];
+      lines = [`You asked to speak at ${masjid} on ${when}. The admins can’t make that date work.`, ...(p.reason ? [`Their note: ${p.reason}`] : [])];
       link = mine;
       break;
     case "suggestion_declined":
@@ -206,6 +206,13 @@ function renderInvited(mail: Mail, origin: string, siteName: string) {
   if (mail.kind === "speaker_invited") {
     const lines = [`${p.by} at ${p.masjid} invited ${p.speaker} to the calendar as a speaker. If that’s not right, open their page and untick Active.`];
     return { subject: oneLine(`${p.masjid} invited a speaker: ${p.speaker}`), ...body(lines, { label: "Open the speakers", url: `${origin}/admin/speakers` }, siteName) };
+  }
+  if (mail.kind === "joined") {
+    const lines = [
+      `${p.speaker} signed in with ${p.by} and can now use the calendar as a speaker.`,
+      "If they’re already on the calendar under another name, join the two so they see their talks. You can also make them a masjid leader or an admin, or take their access away.",
+    ];
+    return { subject: oneLine(`New on the calendar: ${p.speaker}`), ...body(lines, { label: "See who’s new", url: `${origin}/admin/people` }, siteName) };
   }
   const what = {
     organizer: "You can run the schedule: book speakers, and see which dates still need one.",

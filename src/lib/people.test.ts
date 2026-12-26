@@ -11,7 +11,7 @@ describe("everyone who can sign in", () => {
       speakers: [{ id: "s1", full_name: "Abdullah", title: "Imam", email: " A@x.test ", user_id: null }],
       people: [{ name: "Br. A", email: "a@x.test", confirms: true, signed_in_at: null, masjid }],
     });
-    expect(list).toEqual([{ email: "a@x.test", name: "Imam Abdullah", signedIn: true, organizer: "admin", speaker: { id: "s1" }, masjids: [{ ...masjid, confirms: true }] }]);
+    expect(list).toEqual([{ email: "a@x.test", name: "Imam Abdullah", signedIn: true, organizer: "admin", speaker: { id: "s1" }, isNew: false, masjids: [{ ...masjid, confirms: true }] }]);
   });
   it("shows who hasn't signed in, and leaves out speakers without an email", () => {
     const list = everyone({

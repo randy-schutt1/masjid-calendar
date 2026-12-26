@@ -35,11 +35,11 @@ export function RequestList({ rows }: { rows: RequestRow[] }) {
       {rows.map((r) => (
         <li key={r.id} data-request={r.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="min-w-0">
-            {r.status === "countered" && <p className="text-xs font-semibold text-primary">The organizers suggest</p>}
+            {r.status === "countered" && <p className="text-xs font-semibold text-primary">The admins suggest</p>}
             <p className="font-medium">{r.when} · {r.masjid}</p>
             {r.topic && <p className="text-muted-foreground">{r.topic}</p>}
             {r.reply && <p className="text-muted-foreground">“{r.reply}”</p>}
-            {r.status === "pending" && <p className="text-xs text-muted-foreground">Waiting for an organizer</p>}
+            {r.status === "pending" && <p className="text-xs text-muted-foreground">Waiting for an admin</p>}
             {r.status === "declined" && <p className="text-xs text-muted-foreground">Not possible this time</p>}
           </div>
           {r.status !== "declined" && (
@@ -65,7 +65,7 @@ export function RequestForm({ masjids, today }: { masjids: { value: string; labe
     if (res.ok) {
       setDirty(false);
       setOpen(false);
-      toast.success("Asked. You’ll get an email when an organizer answers.");
+      toast.success("Asked. You’ll get an email when an admin answers.");
       router.refresh();
     }
     return res;
@@ -101,9 +101,9 @@ export function RequestForm({ masjids, today }: { masjids: { value: string; labe
       {field("start", "From", <Input id="r-start" name="start" type="time" required defaultValue="19:00" />)}
       {field("end", "Until", <Input id="r-end" name="end" type="time" required defaultValue="20:00" />)}
       {field("topic", "Topic (optional)", <Input id="r-topic" name="topic" maxLength={200} />, true)}
-      {field("note", "Note for the organizers (optional)", <Input id="r-note" name="note" maxLength={500} />, true)}
+      {field("note", "Note for the admins (optional)", <Input id="r-note" name="note" maxLength={500} />, true)}
       <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
-        <Button type="submit" className="max-sm:h-11" disabled={pending}>{pending ? "Asking…" : "Ask the organizers"}</Button>
+        <Button type="submit" className="max-sm:h-11" disabled={pending}>{pending ? "Asking…" : "Ask the admins"}</Button>
         <Button type="button" variant="ghost" className="max-sm:h-11" onClick={() => (setOpen(false), setDirty(false))}>Cancel</Button>
         {!state.ok && state.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
       </div>

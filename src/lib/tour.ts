@@ -46,7 +46,7 @@ const sharedSteps: TourStep[] = [
 export const TOURS: Record<TourRole, TourStep[]> = {
   organizer: [
     {
-      title: "Welcome, organizer",
+      title: "Welcome, admin",
       body: "This calendar keeps every masjid’s talks in one place: who speaks, where, when, and on what. Here’s a one-minute look at what you can do.",
     },
     {
@@ -71,13 +71,13 @@ export const TOURS: Record<TourRole, TourStep[]> = {
       target: "admin-nav",
       path: "/admin",
       title: "Everything else",
-      body: "Speakers has contact details and free times. Masjids has weekly times and the people who confirm. Topics, Islamic dates, emails and who can sign in are in Settings.",
+      body: "Speakers has contact details and free times. Masjids has weekly times and the people who confirm. People shows who can sign in, and who’s new. Topics, Islamic dates and emails are in Settings.",
     },
     ...sharedSteps,
     {
       target: "help",
       title: "Come back any time",
-      body: "The guide explains every screen, and you can take this tour again from there. My account brings you back to your schedule.",
+      body: "The guide explains every screen, and you can take this tour again from there. Admin view brings you back to your schedule.",
     },
     {
       title: "You’re all set",
@@ -99,7 +99,7 @@ export const TOURS: Record<TourRole, TourStep[]> = {
       target: "open-dates",
       path: "/me",
       title: "Take a date that needs a speaker",
-      body: "The first speaker to press “I’ll take it” gets the date, and the masjid confirms. Want a different day? Ask the organizers for it here.",
+      body: "The first speaker to press “I’ll take it” gets the date, and the masjid confirms. Want a different day? Ask the admins for it here.",
     },
     {
       target: "my-masjids",

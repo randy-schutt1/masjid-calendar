@@ -4,20 +4,26 @@ import { createClient } from "./supabase/server";
 
 export type Organizer = { user_id: string; email: string; display_name: string | null; role: "organizer" | "admin" };
 
+/** The name Google gave, to fill in for someone new. They can type any other. */
+function nameOf(meta: unknown): string {
+  const name = (meta as { full_name?: unknown } | undefined)?.full_name;
+  return typeof name === "string" ? name.slice(0, 100) : "";
+}
+
 /** The signed-in user and their organizer row (null when not invited). Once per request. */
 export const getSession = cache(async function getSession() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
-  if (!claims?.sub) return { supabase, userId: null, email: null, organizer: null as Organizer | null };
+  if (!claims?.sub) return { supabase, userId: null, email: null, fullName: "", organizer: null as Organizer | null };
   const { data: organizer } = await supabase.from("organizers").select("*").eq("user_id", claims.sub).maybeSingle();
-  return { supabase, userId: claims.sub as string, email: (claims.email as string) ?? null, organizer: organizer as Organizer | null };
+  return { supabase, userId: claims.sub as string, email: (claims.email as string) ?? null, fullName: nameOf(claims.user_metadata), organizer: organizer as Organizer | null };
 });
 
 /** For Server Actions: throws unless an organizer is signed in. */
 export async function requireOrganizer() {
   const session = await getSession();
-  if (!session.organizer) throw new Error("Only signed-in organizers can make changes.");
+  if (!session.organizer) throw new Error("Only signed-in admins can make changes.");
   return session as typeof session & { organizer: Organizer; userId: string };
 }
 

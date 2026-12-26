@@ -29,10 +29,10 @@ async function Guard({ children }: { children: React.ReactNode }) {
       <div className="mx-auto max-w-md rounded-2xl border bg-card p-6 text-center">
         <h1 className="font-heading text-2xl font-semibold">No speaker profile yet</h1>
         <p className="mt-2 text-muted-foreground">
-          You’re signed in as <strong className="text-foreground">{email}</strong>, but no speaker profile has this address. Ask an organizer to add it to your profile, then reload this page.
+          You’re signed in as <strong className="text-foreground">{email}</strong>, but no speaker profile has this address. Ask an admin to add it to your profile, then reload this page.
         </p>
         <div className="mt-4 flex justify-center gap-2">
-          {organizer && <Link href="/admin" className={buttonVariants({ variant: "outline" })}>Organizer schedule</Link>}
+          {organizer && <Link href="/admin" className={buttonVariants({ variant: "outline" })}>Admin view</Link>}
           <form action={signOut}><button className={buttonVariants({ variant: "ghost" })}>Sign out</button></form>
         </div>
       </div>

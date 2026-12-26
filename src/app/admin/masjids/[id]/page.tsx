@@ -82,7 +82,7 @@ async function Place({ params, searchParams }: { params: Promise<{ id: string }>
             <p className="text-sm text-muted-foreground">Everyone here gets the news about bookings. Only the people you tick can say yes, and a booking waits until one of them does. They sign in with this email and see only this masjid.</p>
           </div>
           <MasjidPeople id={id} name={m.name} people={m.people} appLink={siteOrigin()} canEmail={emailReady()} />
-          <p className="text-sm text-muted-foreground">Admins and the speaker always get the news too. With nobody listed, every organizer gets it. Someone you remove can’t get in any more.</p>
+          <p className="text-sm text-muted-foreground">Owners and the speaker always get the news too. With nobody listed, every admin gets it. Someone you remove can’t get in any more.</p>
         </section>
 
         <section className="space-y-3">

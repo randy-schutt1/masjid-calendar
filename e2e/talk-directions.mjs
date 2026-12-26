@@ -441,7 +441,7 @@ async function assertDenied(page, role, id, markers) {
   const response = await page.goto(app + path(id));
   await page.waitForLoadState("load");
   if (role === "uninvited") {
-    await page.getByText("This calendar is private", { exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Welcome", exact: true }).waitFor();
   } else {
     assert.equal(new URL(page.url()).pathname, "/login");
     await page.getByRole("textbox", { name: "Email" }).waitFor();

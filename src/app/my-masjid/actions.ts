@@ -14,10 +14,10 @@ import { isIsoDate, zonedToUtc } from "@/lib/time";
 export type ReplyState = { error?: string; message?: string; at?: number };
 
 const MESSAGES: Record<string, string> = {
-  not_yours: "You can’t answer for this masjid. Ask the organizers to let you confirm its bookings.",
+  not_yours: "You can’t answer for this masjid. Ask the admins to let you confirm its bookings.",
   bad_name: "Enter a name (up to 100 letters).",
   bad_email: "Enter an email address.",
-  paused: "The organizers have paused this speaker. Please ask them.",
+  paused: "The admins have paused this speaker. Please ask them.",
   too_many: "That’s enough invitations for today. Please try again tomorrow.",
   bad_time: "Choose a date and time that are still to come.",
   changed: "This booking was changed since you opened the page. Please check the new details.",
@@ -43,7 +43,7 @@ export async function alreadyBooked(masjid: string, eventId: string, startsAt: s
   if (typeof name !== "string" || !name.trim()) return { error: MESSAGES.bad_name, at: Date.now() };
   const { supabase } = await getSession();
   const result = await supabase.rpc("masjid_answer", { p_masjid: masjid, p_event: eventId, p_starts_at: startsAt, p_taken_by: name });
-  return finish(result, "Saved. We’ll let the organizers know.");
+  return finish(result, "Saved. We’ll let the admins know.");
 }
 
 const ownBooking = z.object({

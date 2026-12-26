@@ -448,10 +448,10 @@ export async function invitePerson(_prev: FormState, formData: FormData): Promis
     const { error } = await supabase.from("masjid_people").insert({ masjid_id: masjid, name, email, confirms: true });
     if (error) return { error: error.code === "23505" ? "That address is already on this masjid’s list." : error.message };
   } else {
-    if (organizer.role !== "admin") return { error: "Only admins can invite organizers." };
+    if (organizer.role !== "admin") return { error: "Only an owner can add admins." };
     // Never lower an admin who is invited again.
     const known = await Promise.all((["organizers", "organizer_invites"] as const).map((t) => supabase.from(t).select("email").eq("email", email).limit(1)));
-    if (known.some((k) => k.data?.length)) return { error: "They’re already an organizer." };
+    if (known.some((k) => k.data?.length)) return { error: "They’re already an admin." };
     const { error } = await supabase.rpc("grant_organizer", { p_email: email, p_role: "organizer" });
     if (error) return { error: error.message };
   }
@@ -489,7 +489,7 @@ export async function saveAdjustment(_prev: FormState, formData: FormData): Prom
 /** Changes someone's role (organizer or admin); takes effect immediately. */
 export async function setOrganizerRole(email: string, role: "organizer" | "admin"): Promise<FormState> {
   const { supabase, organizer } = await requireOrganizer();
-  if (organizer.role !== "admin") return { error: "Only admins can change roles." };
+  if (organizer.role !== "admin") return { error: "Only an owner can change roles." };
   if (!["organizer", "admin"].includes(role)) return { error: "Unknown role." };
   const { error } = await supabase.rpc("grant_organizer", { p_email: email, p_role: role });
   if (error) return { error: error.message };
@@ -499,7 +499,7 @@ export async function setOrganizerRole(email: string, role: "organizer" | "admin
 /** Withdraws an invitation and removes that person's organizer access. */
 export async function revokeInvite(email: string): Promise<FormState> {
   const { supabase, organizer } = await requireOrganizer();
-  if (organizer.role !== "admin") return { error: "Only admins can change organizers." };
+  if (organizer.role !== "admin") return { error: "Only an owner can change admins." };
   const { error } = await supabase.from("organizer_invites").delete().eq("email", email);
   if (error) return { error: error.message };
   // Also take away access from someone who already signed in with that address.
@@ -513,4 +513,129 @@ export async function signOut() {
   const supabase = await createClient({ writeCookies: true });
   await supabase.auth.signOut();
   redirect("/");
+}
+
+// ------------------------------------------------- people who let themselves in
+
+/** An organizer has looked at someone new: they are who the profile says, or `into`, who was here already. */
+export async function settleNewcomer(id: string, into: string | null): Promise<QuickResult> {
+  const { supabase } = await requireOrganizer();
+  if (!z.guid().safeParse(id).success || (into !== null && !z.guid().safeParse(into).success)) return { ok: false, error: "Unknown person." };
+  if (into) {
+    const { data, error } = await supabase.rpc("join_profiles", { p_from: id, p_into: into });
+    if (error) return { ok: false, error: error.message };
+    if (data !== "ok") return { ok: false, error: "One of the two has changed. Reload the page and look again." };
+    after(deliverNotifications);
+  } else {
+    const { error } = await supabase.from("speakers").update({ joined_at: null }).eq("id", id);
+    if (error) return { ok: false, error: error.message };
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+const whoSchema = z.object({ email: z.string().trim().toLowerCase().email(), name: z.string().trim().min(1).max(100) });
+
+/** The speaker profiles with this address, whatever its capitals. */
+async function profilesOf(supabase: Supabase, email: string) {
+  const { data, error } = await supabase.from("speakers").select("id, email, active").not("email", "is", null);
+  if (error) throw new Error(error.message);
+  return data.filter((s) => s.email.trim().toLowerCase() === email);
+}
+
+async function organizes(supabase: Supabase, email: string) {
+  const known = await Promise.all((["organizers", "organizer_invites"] as const).map((t) => supabase.from(t).select("email").eq("email", email).limit(1)));
+  return known.some((k) => k.data?.length);
+}
+
+/** What someone is on the whole calendar. What they do for a masjid is apart (setMasjidPart). */
+export async function setPersonRole(address: string, who: string, role: "speaker" | "organizer" | "admin"): Promise<QuickResult> {
+  const { supabase, organizer } = await requireOrganizer();
+  const parsed = whoSchema.safeParse({ email: address, name: who });
+  if (!parsed.success || !["speaker", "organizer", "admin"].includes(role)) return { ok: false, error: "Unknown choice." };
+  const { email, name } = parsed.data;
+  if (organizer.role !== "admin") return { ok: false, error: "Only an owner can change roles." };
+  if (email === organizer.email.toLowerCase()) return { ok: false, error: "You can’t change your own role." };
+  if (role === "speaker") {
+    // The profile first, so they are never left without any access.
+    const profiles = await profilesOf(supabase, email);
+    if (!profiles.some((s) => s.active)) {
+      const { error } = profiles.length
+        ? await supabase.from("speakers").update({ active: true }).eq("id", profiles[0].id)
+        : await supabase.from("speakers").insert({ full_name: name, email });
+      if (error) return { ok: false, error: error.message };
+    }
+    const res = await revokeInvite(email);
+    if (res.error) return { ok: false, error: res.error };
+  } else {
+    const res = await setOrganizerRole(email, role);
+    if (res.error) return { ok: false, error: res.error };
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** What someone does for one masjid: nothing, only gets its news, or confirms its bookings. */
+export async function setMasjidPart(address: string, who: string, masjidId: string, part: "none" | "news" | "confirms"): Promise<QuickResult> {
+  const { supabase } = await requireOrganizer();
+  const parsed = whoSchema.safeParse({ email: address, name: who });
+  if (!parsed.success || !z.guid().safeParse(masjidId).success || !["none", "news", "confirms"].includes(part)) return { ok: false, error: "Unknown choice." };
+  const { email, name } = parsed.data;
+  const { data: row, error } = await supabase.from("masjid_people").select("id").eq("masjid_id", masjidId).eq("email", email).maybeSingle();
+  if (error) return { ok: false, error: error.message };
+  const people = supabase.from("masjid_people"), confirms = part === "confirms";
+  const saved = part === "none"
+    ? await people.delete().eq("masjid_id", masjidId).eq("email", email)
+    : row ? await people.update({ confirms }).eq("id", row.id) : await people.insert({ masjid_id: masjidId, name, email, confirms });
+  if (saved.error) return { ok: false, error: saved.error.message };
+  after(deliverNotifications);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/**
+ * Ends everything this address can do here. Their talks stay as they are. The
+ * switched-off profile is also what keeps them from joining again by signing in.
+ */
+export async function takeAwayAccess(address: string, who: string): Promise<QuickResult> {
+  const { supabase, organizer } = await requireOrganizer();
+  const parsed = whoSchema.safeParse({ email: address, name: who });
+  if (!parsed.success) return { ok: false, error: "Unknown person." };
+  const { email, name } = parsed.data;
+  if (email === organizer.email.toLowerCase()) return { ok: false, error: "You can’t take away your own access." };
+  if (await organizes(supabase, email)) {
+    const res = await revokeInvite(email); // admins only
+    if (res.error) return { ok: false, error: res.error };
+  }
+  const ids = (await profilesOf(supabase, email)).map((s) => s.id);
+  const done = await Promise.all([
+    ids.length
+      ? supabase.from("speakers").update({ active: false, joined_at: null }).in("id", ids)
+      : supabase.from("speakers").insert({ full_name: name, email, active: false }),
+    supabase.from("masjid_people").delete().eq("email", email),
+  ]);
+  const failed = done.find((d) => d.error)?.error;
+  if (failed) return { ok: false, error: failed.message };
+  after(deliverNotifications);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function giveAccessBack(speakerId: string): Promise<QuickResult> {
+  const { supabase } = await requireOrganizer();
+  if (!z.guid().safeParse(speakerId).success) return { ok: false, error: "Unknown person." };
+  const { error } = await supabase.from("speakers").update({ active: true }).eq("id", speakerId);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Whether anyone who signs in is let in as a speaker, or only people an organizer added. */
+export async function setOpenSignIn(on: boolean): Promise<QuickResult> {
+  const { supabase } = await requireOrganizer();
+  if (typeof on !== "boolean") return { ok: false, error: "Unknown choice." };
+  const { error } = await supabase.from("settings").update({ open_sign_in: on }).eq("id", true);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/admin/people");
+  return { ok: true };
 }

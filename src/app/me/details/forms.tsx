@@ -131,9 +131,9 @@ export function ProfileForm({ profile: p }: { profile: Profile }) {
       <div className="space-y-1.5 sm:col-span-3"><Label htmlFor="p-name">Name</Label><Input id="p-name" name="full_name" defaultValue={p.full_name} maxLength={100} required autoComplete="name" /></div>
       <div className="space-y-1.5 sm:col-span-4"><Label htmlFor="p-bio">About you</Label><Textarea id="p-bio" name="bio" defaultValue={p.bio ?? ""} maxLength={2000} rows={3} /></div>
       <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="p-lang">Languages, separated by commas</Label><Input id="p-lang" name="languages" defaultValue={p.languages.join(", ")} /></div>
-      <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="p-phone">Phone (only organizers see it)</Label><Input id="p-phone" name="phone" type="tel" defaultValue={p.phone ?? ""} maxLength={50} autoComplete="tel" /></div>
+      <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="p-phone">Phone (only admins see it)</Label><Input id="p-phone" name="phone" type="tel" defaultValue={p.phone ?? ""} maxLength={50} autoComplete="tel" /></div>
       <label className="flex min-h-9 items-center gap-2 text-sm sm:col-span-4"><input type="checkbox" name="email_open_dates" defaultChecked={p.email_open_dates} className="size-4 accent-primary" /> Email me when one of my masjids needs a speaker</label>
-      <p className="text-sm text-muted-foreground sm:col-span-4">You sign in and get emails at {p.email}. Ask an organizer to change it.</p>
+      <p className="text-sm text-muted-foreground sm:col-span-4">You sign in and get emails at {p.email}. Ask an admin to change it.</p>
       <div className="flex items-center gap-3 sm:col-span-4">
         <Button type="submit" className="max-sm:h-11" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
         {!state.ok && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
