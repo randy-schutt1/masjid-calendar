@@ -71,7 +71,7 @@ export const TOURS: Record<TourRole, TourStep[]> = {
       target: "admin-nav",
       path: "/admin",
       title: "Everything else",
-      body: "Speakers has contact details and free times. Masjids has weekly times and the people who confirm. Topics, Islamic dates, emails and organizers are in Settings.",
+      body: "Speakers has contact details and free times. Masjids has weekly times and the people who confirm. Topics, Islamic dates, emails and who can sign in are in Settings.",
     },
     ...sharedSteps,
     {

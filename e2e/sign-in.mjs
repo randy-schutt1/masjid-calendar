@@ -1,4 +1,4 @@
-// Session cookies for a local test organizer or speaker, the way a real one
+// Session cookies for a local test organizer, speaker or masjid person ("leader"), the way a real one
 // stays signed in (the cookies @supabase/ssr sets). Local Supabase only: it
 // needs the service role key from .env.local. Never point it at the live site.
 import { createServerClient } from "@supabase/ssr";
@@ -14,7 +14,7 @@ export async function signedInCookies(url, role = "organizer", email = `e2e-${ro
   const db = admin.schema("masjid_calendar");
   if (role === "organizer") {
     await db.from("organizers").upsert({ user_id: user.id, email, role: "organizer" });
-  } else {
+  } else if (role === "speaker") {
     // A speaker profile with this email; the app links it on first visit.
     const { data: existing } = await db.from("speakers").select("id").eq("email", email).maybeSingle();
     if (!existing) await db.from("speakers").insert({ full_name: "E2E Speaker", email, active: true });

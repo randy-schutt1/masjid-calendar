@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { viewerRole } from "@/lib/auth";
+import { getMyMasjids, viewerRole } from "@/lib/auth";
 import { formatHijri, toHijri } from "@/lib/hijri";
 import { formatDate, todayInZone } from "@/lib/time";
 import { MainNav } from "./main-nav";
@@ -32,7 +32,7 @@ async function AccountLinks() {
           Guide
         </Link>
       )}
-      <Link href={role === "speaker" ? "/me" : "/admin"} className={pill}>
+      <Link href={role === "speaker" ? "/me" : role === "leader" ? "/my-masjid" : "/admin"} className={pill}>
         My account
       </Link>
     </div>
@@ -41,7 +41,8 @@ async function AccountLinks() {
 
 async function Nav() {
   await connection();
-  return <MainNav speaker={(await viewerRole()) === "speaker"} />;
+  const [role, masjids] = await Promise.all([viewerRole(), getMyMasjids()]);
+  return <MainNav role={role} masjid={masjids.length > 0} />;
 }
 
 export function SiteHeader() {
@@ -81,14 +82,27 @@ export function SiteHeader() {
   );
 }
 
+/** Not for a masjid's people: they get calendar invitations by email. */
+async function SubscribeLink() {
+  await connection();
+  if ((await viewerRole()) === "leader") return null;
+  return (
+    <>
+      {" · "}
+      <Link href="/subscribe" data-tour="subscribe" className="underline underline-offset-2">
+        Add to your calendar
+      </Link>
+    </>
+  );
+}
+
 export function SiteFooter() {
   return (
     <footer className="border-t border-border/70 py-6 text-center text-xs text-muted-foreground">
       <p>
-        Islamic dates follow the Umm al-Qura calendar and are confirmed by moon sighting. ·{" "}
-        <Link href="/subscribe" data-tour="subscribe" className="underline underline-offset-2">
-          Add to your calendar
-        </Link>
+        Islamic dates follow the Umm al-Qura calendar and are confirmed by moon sighting. <Suspense>
+          <SubscribeLink />
+        </Suspense>
       </p>
     </footer>
   );

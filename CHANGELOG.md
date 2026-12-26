@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 ## [Unreleased]
 
 ### Changed
+- One app link for everyone. A masjid's people sign in with the address on their masjid's list and see only their own masjid (`/my-masjid`): confirm, say they have someone, fill a date, see open dates, or invite a speaker. The private link per masjid is gone; old ones lead to the sign-in.
+- Settings has People in place of Organizers: everyone who can sign in, what they are here, and one form to invite a speaker, a masjid leader or an organizer. Adding someone sends them the app link.
+- Needs `20261226030000_one_app_link.sql` before the merge and `20261226040000_retire_masjid_links.sql` after the new version is live.
 - The organizer side has four places instead of thirteen: Schedule, Speakers, Masjids and Settings.
 - Schedule puts talks and open dates in one list. Tapping one opens it beside the list (a sheet on a phone): book a free speaker in one tap, change or swap, cancel or put back, record the masjid's yes. It shows who is free, and why the others aren't.
 - Double-bookings and repeated topics are marked on the talk itself, and gathered under "Worth a look".

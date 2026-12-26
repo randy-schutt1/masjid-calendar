@@ -225,7 +225,7 @@ try {
   // The masjid hears about dates still open a week before.
   mails.length = 0; await must(db.from("masjid_open_notices").delete().neq("key", "")); await cron("reminders"); await cron("reminders");
   const week = mails.filter((m) => m.to[0] === contact && m.subject.includes("no speaker yet"));
-  check("the masjid is told once about open dates this week, with their link", week.length === 1 && week[0].html.includes("/reply/") && !mails.some((m) => m.subject.includes("no speaker yet") && m.to[0] !== contact && m.to[0].includes(run)), mails.map((m) => m.subject));
+  check("the masjid is told once about open dates this week, with the app link", week.length === 1 && week[0].html.includes("/my-masjid") && !mails.some((m) => m.subject.includes("no speaker yet") && m.to[0] !== contact && m.to[0].includes(run)), mails.map((m) => m.subject));
 
   // Settings.
   await O.goto(url + "/admin/settings"); await O.waitForLoadState("networkidle"); await shot(O, "settings");

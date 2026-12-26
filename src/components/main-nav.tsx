@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ViewerRole } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 type NavLink = { href: string; label: string };
@@ -26,12 +27,16 @@ const SPEAKER_LINKS: NavLink[] = [
   { href: "/holidays", label: "Islamic dates" },
 ];
 
-export function MainNav({ speaker = false }: { speaker?: boolean }) {
+const YOUR_MASJID: NavLink = { href: "/my-masjid", label: "Your masjid" };
+
+/** `masjid`: this person is on a masjid's list, whatever else they are. */
+export function MainNav({ role, masjid }: { role: ViewerRole | null; masjid: boolean }) {
   const path = usePathname();
   if (path.startsWith("/admin")) return null;
+  const links = role === "leader" ? [YOUR_MASJID] : [...(role === "speaker" ? SPEAKER_LINKS : LINKS), ...(masjid ? [YOUR_MASJID] : [])];
   return (
     <nav data-tour="main-nav" className="-mx-1 flex gap-1 overflow-x-auto pb-1 text-sm [scrollbar-width:none]">
-      {(speaker ? SPEAKER_LINKS : LINKS).map((l) => {
+      {links.map((l) => {
         const active = l.href === "/" ? path === "/" : path.startsWith(l.href);
         return (
           <Link
