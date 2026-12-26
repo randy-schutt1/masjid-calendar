@@ -5,11 +5,9 @@ import { dateInZone, formatDate, formatTime } from "../time";
 export type Mail = {
   id: string;
   kind: string;
-  /** contact: confirms for the masjid. person: only hears its news, and may have no sign-in. */
+  /** contact: confirms for the masjid. person: only hears its news. Both sign in to their masjid's own page. */
   audience: "contact" | "person" | "organizer" | "speaker";
   to_email: string;
-  /** Only on mail to a masjid's contact: opens their page. */
-  token: string | null;
   payload: {
     title: string;
     starts_at: string;
@@ -22,6 +20,8 @@ export type Mail = {
     contact?: string;
     /** What someone wrote with it: the speaker's note on a request, or the answer to it. */
     note?: string | null;
+    /** Who invited them, for a leader's invitation. */
+    by?: string | null;
     reason?: string | null;
     /** Mail about several open dates; starts_at is then the first. */
     dates?: { starts_at: string; ends_at: string; label: string; masjid: string }[];
@@ -35,15 +35,19 @@ export type Mail = {
 const day = (iso: string) => formatDate(dateInZone(new Date(iso)), { weekday: "long", month: "long", day: "numeric" });
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+type Link = { label: string; url: string };
+
 export function renderEmail(mail: Mail, origin: string, siteName: string): { subject: string; text: string; html: string } | null {
   const p = mail.payload;
+  if (mail.kind === "app_link" || mail.kind === "speaker_invited") return renderInvited(mail, origin, siteName);
   const when = `${day(p.starts_at)}, ${formatTime(p.starts_at)} to ${formatTime(p.ends_at)}`;
   const date = formatDate(dateInZone(new Date(p.starts_at)), { weekday: "short", month: "short", day: "numeric" });
   const who = p.speaker ?? "A speaker to be announced";
   const masjid = p.masjid ?? "the masjid";
   const talk = { label: "See the talk", url: `${origin}/talks/${p.event_id}` };
   const schedule = { label: "Open the schedule", url: `${origin}/admin` };
-  const reply = { label: "Answer", url: `${origin}/reply/${mail.token}` };
+  const theirMasjid = { label: "See your dates", url: `${origin}/my-masjid` };
+  const signIn = `Sign in with this address, ${mail.to_email}. There’s no password.`;
   const organizer = mail.audience === "organizer";
   const mine = { label: "Open your page", url: `${origin}/me` };
   const dates = p.dates ?? [];
@@ -53,29 +57,28 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
     ...(dates.length > 12 ? [`And ${dates.length - 12} more.`] : []),
   ];
 
-  type Link = { label: string; url: string };
   let subject: string, lines: (string | Link)[], link: Link | null;
   switch (mail.kind) {
     case "ask":
     case "remind":
-      if (!mail.token) return null;
       subject = `${mail.kind === "remind" ? "Reminder: is" : "Is"} ${date} free at ${masjid}?`;
       lines = [
         `${who} would like to speak at ${masjid} on ${when} (${p.title}).`,
         ...(p.was ? [`This was planned for ${day(p.was)} and has been moved.`] : []),
-        "Please confirm the date, or tell us if you already have someone. You don’t need an account.",
+        "Please confirm the date, or tell us if you already have someone.",
+        signIn,
       ];
-      link = reply;
+      link = { ...theirMasjid, label: "Answer" };
       break;
     case "withdrawn":
       subject = `No longer needed: ${date} at ${masjid}`;
       lines = [`${who} is no longer booked at ${masjid} on ${when} (${p.title}). The date is open again.`];
-      link = mail.token ? { label: "See your dates", url: reply.url } : null;
+      link = theirMasjid;
       break;
     case "speaker_changed":
       subject = `New speaker for ${date} at ${masjid}`;
       lines = [`The speaker at ${masjid} on ${when} (${p.title}) is now: ${p.speaker ?? "to be announced"}.`];
-      link = mail.token ? { label: "See your dates", url: reply.url } : null;
+      link = theirMasjid;
       break;
     case "asked":
       subject = `On hold: ${p.speaker ?? p.title}, ${date} at ${masjid}`;
@@ -138,10 +141,10 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
       link = { label: dates.length === 1 ? "Take this date" : "See the dates", url: mine.url };
       break;
     case "open_week":
-      if (!mail.token || !dates.length) return null;
+      if (!dates.length) return null;
       subject = `${masjid} has no speaker yet for ${dates.length === 1 ? date : `${dates.length} dates`}`;
-      lines = ["We’re still looking for a speaker for:", ...list(false), "Already have someone? Tell us, and we’ll stop looking. You don’t need an account."];
-      link = { label: "We have someone", url: reply.url };
+      lines = ["We’re still looking for a speaker for:", ...list(false), "Already have someone? Tell us, and we’ll stop looking.", signIn];
+      link = { label: "We have someone", url: theirMasjid.url };
       break;
     case "gave_back":
       subject = `Can’t make it: ${who}, ${date} at ${masjid}`;
@@ -190,9 +193,35 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
 
   if (mail.invite?.method === "REQUEST") lines.push("The attached invitation puts it on your calendar. You don’t need to answer it.");
 
-  // The pages behind these links need a sign-in, which a masjid's people may not have.
-  if (mail.audience === "person") link = null;
+  // A masjid's people can open only their own page.
+  if (link && (mail.audience === "person" || mail.audience === "contact") && !link.url.startsWith(theirMasjid.url)) link = theirMasjid;
 
+  return { subject: subject.replace(/[\r\n]+/g, " "), ...body(lines, link, siteName) };
+}
+
+/** The app link itself, and the news that a masjid invited a speaker. These are not about a talk. */
+function renderInvited(mail: Mail, origin: string, siteName: string) {
+  const p = mail.payload;
+  const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ");
+  if (mail.kind === "speaker_invited") {
+    const lines = [`${p.by} at ${p.masjid} invited ${p.speaker} to the calendar as a speaker. If that’s not right, open their page and untick Active.`];
+    return { subject: oneLine(`${p.masjid} invited a speaker: ${p.speaker}`), ...body(lines, { label: "Open the speakers", url: `${origin}/admin/speakers` }, siteName) };
+  }
+  const what = {
+    organizer: "You can run the schedule: book speakers, and see which dates still need one.",
+    speaker: "You can see your talks, choose the masjids you’ll speak at, take dates that need a speaker, and add your topics and speeches.",
+    person: `You can see who is speaking at ${p.masjid}, and which dates still need a speaker.`,
+    contact: "",
+  }[mail.audience];
+  const lines = [
+    p.by ? `${p.by} invited you to ${siteName}, the shared schedule of talks at our masjids.` : `You’ve been added to ${siteName}, the shared schedule of talks at our masjids.`,
+    what,
+    `Sign in with this address, ${mail.to_email}. There’s no password: use Continue with Google, or have a sign-in link emailed to you.`,
+  ].filter(Boolean);
+  return { subject: oneLine(`Your link to ${siteName}`), ...body(lines, { label: "Open the calendar", url: origin }, siteName) };
+}
+
+function body(lines: (string | Link)[], link: Link | null, siteName: string) {
   const text = [...lines.map((l) => (typeof l === "string" ? l : `${l.label}: ${l.url}`)), ...(link ? [`${link.label}: ${link.url}`] : []), siteName].join("\n\n");
   const html = [
     '<div style="font-family:system-ui,sans-serif;font-size:16px;line-height:1.5;max-width:34rem">',
@@ -202,7 +231,7 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
       : "",
     `<p style="color:#666666;font-size:13px">${esc(siteName)}</p></div>`,
   ].join("");
-  return { subject: subject.replace(/[\r\n]+/g, " "), text, html };
+  return { text, html };
 }
 
 /** The invitation file for a mail that carries one. `from` is EMAIL_FROM: calendars trust an organizer who is also the sender. */
@@ -216,7 +245,7 @@ export function renderInvite(mail: Mail, origin: string, siteName: string, from:
       end: new Date(talk.ends_at),
       summary: talk.speaker ? `${talk.title} — ${talk.speaker}` : talk.title,
       ...(talk.location && { location: talk.location }),
-      // The talk's page needs a sign-in, which a masjid's people may not have.
+      // A masjid's people can't open a talk's page, only their own.
       ...(mail.audience !== "person" && mail.audience !== "contact" && { description: `${origin}/talks/${talk.event_id}` }),
     },
     { method, sequence, guest: mail.to_email, organizer: { name: siteName, email: from.match(/<([^<>]+)>/)?.[1] ?? from.trim() } },

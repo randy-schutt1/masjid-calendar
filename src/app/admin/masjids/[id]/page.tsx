@@ -9,7 +9,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { getSession } from "@/lib/auth";
 import { getSlots } from "@/lib/data";
 import { ENTITIES } from "@/lib/entities";
-import { siteOrigin } from "@/lib/notify/send";
+import { emailReady, siteOrigin } from "@/lib/notify/send";
 import { isUuid, type SearchParams } from "@/lib/params";
 import { describeSlot } from "@/lib/recurrence";
 import { formatTime, zonedToUtc } from "@/lib/time";
@@ -43,11 +43,11 @@ async function Place({ params, searchParams }: { params: Promise<{ id: string }>
     );
   const { supabase } = await getSession();
   const [{ data }, slots] = await Promise.all([
-    supabase.from("masjids").select("*, link:masjid_links(token), people:masjid_people(id, name, email, confirms)").eq("id", id).order("name", { referencedTable: "masjid_people" }).maybeSingle(),
+    supabase.from("masjids").select("*, people:masjid_people(id, name, email, confirms)").eq("id", id).order("name", { referencedTable: "masjid_people" }).maybeSingle(),
     getSlots(supabase),
   ]);
   if (!data) notFound();
-  const m = data as unknown as Record<string, unknown> & { name: string; address: string | null; city: string | null; link: { token: string } | null; people: Person[] };
+  const m = data as unknown as Record<string, unknown> & { name: string; address: string | null; city: string | null; people: Person[] };
   const times = slots.filter((s) => s.masjid_id === id);
   return (
     <>
@@ -79,10 +79,10 @@ async function Place({ params, searchParams }: { params: Promise<{ id: string }>
         <section className="space-y-3">
           <div>
             <h2 className={h2}>People</h2>
-            <p className="text-sm text-muted-foreground">Everyone here gets the news about bookings. Only the people you tick can say yes, and a booking waits until one of them does.</p>
+            <p className="text-sm text-muted-foreground">Everyone here gets the news about bookings. Only the people you tick can say yes, and a booking waits until one of them does. They sign in with this email and see only this masjid.</p>
           </div>
-          <MasjidPeople id={id} name={m.name} people={m.people} url={m.link ? `${siteOrigin()}/reply/${m.link.token}` : null} />
-          <p className="text-sm text-muted-foreground">Admins and the speaker always get the news too. With nobody listed, every organizer gets it. Anyone with the masjid’s link can answer for it, so make a new one if it reaches the wrong person.</p>
+          <MasjidPeople id={id} name={m.name} people={m.people} appLink={siteOrigin()} canEmail={emailReady()} />
+          <p className="text-sm text-muted-foreground">Admins and the speaker always get the news too. With nobody listed, every organizer gets it. Someone you remove can’t get in any more.</p>
         </section>
 
         <section className="space-y-3">

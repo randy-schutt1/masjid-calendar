@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { redirect } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
 import { EventCard } from "@/components/event-card";
 import { FilterBar } from "@/components/filter-bar";
 import { HolidayBanner } from "@/components/holiday-banner";
 import { OpenDateCard } from "@/components/open-date-card";
 import { ListSkeleton } from "@/components/page-header";
-import { getSpeakerSession } from "@/lib/auth";
+import { getSpeakerSession, viewerRole } from "@/lib/auth";
 import { getEvents, getMasjids, getObservances, getSpeakers, getTopics, KINDS, type TalkEvent } from "@/lib/data";
 import { one, uuidParam, type SearchParams } from "@/lib/params";
 import { getOpenDates, type OpenDate } from "@/lib/speaking";
@@ -49,6 +50,8 @@ type Item = { at: string; talk: TalkEvent; open?: undefined } | { at: string; op
 
 async function Talks({ searchParams }: { searchParams: SearchParams }) {
   await connection();
+  // The site's name links here without ViewerGate running again.
+  if ((await viewerRole()) === "leader") redirect("/my-masjid");
   const sp = await searchParams;
   const today = todayInZone();
   const { supabase, speaker } = await getSpeakerSession();

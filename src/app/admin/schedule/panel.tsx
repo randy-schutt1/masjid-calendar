@@ -107,12 +107,12 @@ async function TalkPanel({ supabase, id, change, close, base }: { supabase: Clie
   const [around, { data: request }, { data: place }, speech, people, later] = await Promise.all([
     getEvents({ from: addDays(date, -14), to: addDays(date, 14), includeDrafts: true }, supabase),
     supabase.from("booking_requests").select("last_asked_at, reminders").eq("event_id", id).is("answer", null).maybeSingle(),
-    supabase.from("masjids").select("contact_name, contact_phone, link:masjid_links(token), people:masjid_people(name, confirms)").eq("id", e.masjid_id).maybeSingle(),
+    supabase.from("masjids").select("contact_name, contact_phone, people:masjid_people(name, confirms)").eq("id", e.masjid_id).maybeSingle(),
     e.speech_id ? getSpeech(supabase, e.speech_id) : null,
     picking ? candidates(supabase, { masjidId: e.masjid_id, startsAt: e.starts_at, endsAt: e.ends_at, talkId: id, speakerId: e.speaker_id }) : null,
     change && e.speaker_id ? getEvents({ from: today, to: addDays(today, 56) }, supabase) : [],
   ]);
-  const at = place as unknown as { contact_name: string | null; contact_phone: string | null; link: { token: string } | null; people: { name: string; confirms: boolean }[] } | null;
+  const at = place as unknown as { contact_name: string | null; contact_phone: string | null; people: { name: string; confirms: boolean }[] } | null;
   const who = whoSpeaks(e);
   const map = directionsUrl(e.masjid);
   const confirmers = (at?.people ?? []).filter((p) => p.confirms).map((p) => p.name);
@@ -164,7 +164,7 @@ async function TalkPanel({ supabase, id, change, close, base }: { supabase: Clie
           {live && ahead && (
             <div className="flex flex-wrap gap-2">
               {e.status === "held" && <SaidYes id={id} />}
-              {e.status === "held" && at?.link && <CopyButton text={`${siteOrigin()}/reply/${at.link.token}`} label="Copy link for the masjid" className="h-11 px-4 text-sm" />}
+              {e.status === "held" && (confirmers.length ? <CopyButton text={siteOrigin()} label="Copy the app link" className="h-11 px-4 text-sm" /> : <Link href={`/admin/masjids/${e.masjid_id}`} className={buttonVariants({ variant: "outline", className: "h-11 px-4" })}>Add who confirms there</Link>)}
               <Link href={`${base}talk=${id}&change=1`} scroll={false} className={buttonVariants({ variant: "outline", className: "h-11 px-4" })}>Change or swap the speaker</Link>
             </div>
           )}

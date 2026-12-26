@@ -1,16 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { REGISTER_PAGE } from "@/lib/register-page";
 
 // Keeps the organizer's Supabase session fresh and sends signed-out visitors
 // to sign in: nothing in the calendar is public. Public pages never need a session.
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
-  // A masjid contact answers from a private link, without an account. The page
-  // reads only through that link's token; the header lets ViewerGate step aside.
-  // A speaker without an email registers from a private link the same way.
-  const reply = /^\/(?:reply|register)\/[0-9a-f]{64}$/.test(path);
-  request.headers.delete("x-reply-page");
-  if (reply) request.headers.set("x-reply-page", "1");
+  // Tells ViewerGate which page this is: a masjid's people have only their own.
+  request.headers.set("x-path", path);
   let response = NextResponse.next({ request });
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     cookies: {
@@ -24,8 +21,9 @@ export async function proxy(request: NextRequest) {
   });
 
   const { data } = await supabase.auth.getClaims();
-  // The whole calendar is private; only signing in itself is open.
-  const open = path === "/login" || path.startsWith("/auth/") || reply;
+  // The whole calendar is private; only signing in itself is open, and the
+  // private link a speaker without an email registers from.
+  const open = path === "/login" || path.startsWith("/auth/") || REGISTER_PAGE.test(path);
   if (!data?.claims && !open) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";

@@ -38,7 +38,7 @@ async function List({ searchParams }: { searchParams: SearchParams }) {
   return (
     <>
       {one(sp.deleted) && <p className="mb-4 rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground">Deleted.</p>}
-      {!emailReady() && <p className="mb-4 rounded-lg bg-gold-soft px-3 py-2 text-sm text-accent-foreground">Emails aren’t set up here, so nothing is sent. Copy each masjid’s link from its page and text it to their contact.</p>}
+      {!emailReady() && <p className="mb-4 rounded-lg bg-gold-soft px-3 py-2 text-sm text-accent-foreground">Emails aren’t set up here, so nothing is sent. Text people the app link yourself; they sign in with the email you added.</p>}
       {masjids.length === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">No masjids yet.</p>
       ) : (

@@ -37,12 +37,28 @@ export const getSpeakerSession = cache(async function getSpeakerSession() {
   return { ...session, speaker: (data as SpeakerProfile | null) ?? null };
 });
 
-/** The visitor's role: organizers manage, speakers have their own page; anyone else (or signed out) is null. */
-export async function viewerRole(): Promise<"organizer" | "speaker" | null> {
+export type MyMasjid = { id: string; name: string; confirms: boolean };
+
+/** The masjids whose list has the signed-in address, from the address itself. Empty when signed out. */
+export const getMyMasjids = cache(async function getMyMasjids(): Promise<MyMasjid[]> {
+  const { supabase, userId } = await getSession();
+  if (!userId) return [];
+  const { data } = await supabase.rpc("my_masjids");
+  return (data as MyMasjid[] | null) ?? [];
+});
+
+export type ViewerRole = "organizer" | "speaker" | "leader";
+
+/**
+ * The visitor's role: organizers manage, speakers have their own page, and a
+ * masjid's people (leader) see only their masjid; anyone else is null.
+ */
+export async function viewerRole(): Promise<ViewerRole | null> {
   const { email, organizer } = await getSession();
   if (!email) return null;
   if (organizer) return "organizer";
-  return (await getSpeakerSession()).speaker ? "speaker" : null;
+  if ((await getSpeakerSession()).speaker) return "speaker";
+  return (await getMyMasjids()).length ? "leader" : null;
 }
 
 /** The signed-in person's private calendar-feed token (null if they have none). */

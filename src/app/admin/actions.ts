@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { requireOrganizer } from "@/lib/auth";
 import { ENTITIES, isEntityKey, type EntityKey } from "@/lib/entities";
-import { deliverNotifications } from "@/lib/notify/send";
+import { deliverNotifications, emailReady } from "@/lib/notify/send";
 import { slotMatches, type RecurringSlot } from "@/lib/recurrence";
 import { isIsoDate, timeInZone, todayInZone, zonedToUtc } from "@/lib/time";
 
@@ -388,9 +388,10 @@ export async function addMasjidPerson(masjidId: string, _prev: FormState, formDa
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { error } = await supabase.from("masjid_people").insert({ masjid_id: masjidId, ...parsed.data });
   if (error) return { error: error.code === "23505" ? "That address is already on this masjid’s list." : error.message };
+  await supabase.rpc("send_app_link", { p_email: parsed.data.email });
   after(deliverNotifications);
   revalidatePath("/", "layout");
-  return { ok: true, message: `${parsed.data.name} added.` };
+  return { ok: true, message: `${parsed.data.name} added.${emailReady() ? " They’ve been sent the app link." : ""}` };
 }
 
 export async function setPersonConfirms(personId: string, confirms: boolean): Promise<QuickResult> {
@@ -412,15 +413,52 @@ export async function removeMasjidPerson(personId: string): Promise<QuickResult>
   return { ok: true };
 }
 
-/** A new link; the old one stops working. */
-export async function resetMasjidLink(masjidId: string): Promise<QuickResult> {
+/** Emails someone the app link, with what they can do here. Only people who already have access. */
+export async function sendAppLink(email: string): Promise<QuickResult> {
   const { supabase } = await requireOrganizer();
-  if (!z.guid().safeParse(masjidId).success) return { ok: false, error: "Unknown masjid." };
-  const token = (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, "");
-  const { error } = await supabase.from("masjid_links").update({ token }).eq("masjid_id", masjidId);
+  const { data, error } = await supabase.rpc("send_app_link", { p_email: String(email) });
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/", "layout");
+  if (data === "none") return { ok: false, error: "This address isn’t on the calendar." };
+  if (data === "recent") return { ok: false, error: "They were sent it a few minutes ago." };
+  after(deliverNotifications);
   return { ok: true };
+}
+
+const inviteSchema = z.object({
+  name: z.string().trim().min(1, "Enter a name").max(100),
+  email: z.string().trim().toLowerCase().max(200).email("Enter an email address"),
+  role: z.enum(["speaker", "leader", "organizer"]),
+  masjid: z.union([z.guid(), z.literal("")]).optional(),
+});
+
+/** Adds a speaker, a masjid's leader or an organizer, and sends them the app link. */
+export async function invitePerson(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { supabase, organizer } = await requireOrganizer();
+  const parsed = inviteSchema.safeParse(formObject(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { name, email, role, masjid } = parsed.data;
+  if (role === "speaker") {
+    const { data: all, error } = await supabase.from("speakers").select("email");
+    if (error) return { error: error.message };
+    if (all.some((s) => s.email?.trim().toLowerCase() === email)) return { error: "A speaker already has that address." };
+    const added = await supabase.from("speakers").insert({ full_name: name, email });
+    if (added.error) return { error: added.error.message };
+  } else if (role === "leader") {
+    if (!masjid) return { error: "Choose their masjid." };
+    const { error } = await supabase.from("masjid_people").insert({ masjid_id: masjid, name, email, confirms: true });
+    if (error) return { error: error.code === "23505" ? "That address is already on this masjid’s list." : error.message };
+  } else {
+    if (organizer.role !== "admin") return { error: "Only admins can invite organizers." };
+    // Never lower an admin who is invited again.
+    const known = await Promise.all((["organizers", "organizer_invites"] as const).map((t) => supabase.from(t).select("email").eq("email", email).limit(1)));
+    if (known.some((k) => k.data?.length)) return { error: "They’re already an organizer." };
+    const { error } = await supabase.rpc("grant_organizer", { p_email: email, p_role: "organizer" });
+    if (error) return { error: error.message };
+  }
+  const { error: linkError } = await supabase.rpc("send_app_link", { p_email: email });
+  after(deliverNotifications);
+  revalidatePath("/", "layout");
+  return { ok: true, message: emailReady() && !linkError ? `${name} has been sent the app link.` : `${name} can sign in now. Copy the app link and send it to them.` };
 }
 
 // -------------------------------------------------------------- Islamic dates
@@ -447,25 +485,6 @@ export async function saveAdjustment(_prev: FormState, formData: FormData): Prom
 }
 
 // ----------------------------------------------------------------- organizers
-
-export async function inviteOrganizer(_prev: FormState, formData: FormData): Promise<FormState> {
-  const { supabase, organizer } = await requireOrganizer();
-  if (organizer.role !== "admin") return { error: "Only admins can invite organizers." };
-  const parsed = z
-    .object({ email: z.string().trim().toLowerCase().email("Enter an email address"), role: z.enum(["organizer", "admin"]) })
-    .safeParse(formObject(formData));
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const { data, error } = await supabase.rpc("grant_organizer", { p_email: parsed.data.email, p_role: parsed.data.role });
-  if (error) return { error: error.message };
-  const as = parsed.data.role === "admin" ? "an admin" : "an organizer";
-  return {
-    ok: true,
-    message:
-      data === "active"
-        ? `${parsed.data.email} is ${as} now. They already have an account, so it works right away (they may need to refresh the page).`
-        : `Invited ${parsed.data.email} as ${as}. Send them the sign-in page — they can use Continue with Google or an email link.`,
-  };
-}
 
 /** Changes someone's role (organizer or admin); takes effect immediately. */
 export async function setOrganizerRole(email: string, role: "organizer" | "admin"): Promise<FormState> {

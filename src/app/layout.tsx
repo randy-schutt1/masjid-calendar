@@ -53,5 +53,5 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
 async function Onboarding() {
   await connection();
   const role = await viewerRole();
-  return role ? <Tour role={role} /> : null;
+  return role && role !== "leader" ? <Tour role={role} /> : null;
 }

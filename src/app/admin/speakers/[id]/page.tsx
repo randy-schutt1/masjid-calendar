@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { setSpeakerMasjid } from "@/app/admin/actions";
 import { MasjidChoice } from "@/app/me/details/forms";
 import { AvailabilityForm, AvailabilityList } from "@/components/availability";
-import { CopyButton } from "@/components/copy-button";
+import { AppLink } from "@/components/app-link";
 import { EntityForm } from "@/components/entity-form";
 import { ListSkeleton, PageHeader } from "@/components/page-header";
 import { SavedNote } from "@/components/saved-note";
@@ -13,7 +13,7 @@ import { getSession } from "@/lib/auth";
 import type { Availability } from "@/lib/availability";
 import { getMasjids } from "@/lib/data";
 import { ENTITIES } from "@/lib/entities";
-import { siteOrigin } from "@/lib/notify/send";
+import { emailReady, siteOrigin } from "@/lib/notify/send";
 import { isUuid, type SearchParams } from "@/lib/params";
 import { personName } from "@/lib/schedule";
 import { speakingReady } from "@/lib/speaking";
@@ -67,7 +67,7 @@ async function Person({ params, searchParams }: { params: Promise<{ id: string }
 
   return (
     <>
-      <PageHeader title={personName(s)} subtitle={back} actions={s.email && s.active ? <CopyButton text={siteOrigin()} label="Copy the app link to send them" className="h-10 px-4 text-sm" /> : undefined} />
+      <PageHeader title={personName(s)} subtitle={back} actions={s.email && s.active ? <AppLink email={s.email} name={personName(s)} url={siteOrigin()} canEmail={emailReady()} className="h-10 px-4 text-sm" /> : undefined} />
       <SavedNote sp={sp} />
       <div className="space-y-10">
         <p className="text-sm text-muted-foreground">
