@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { buttonVariants } from "@/components/ui/button";
 import { getSession, viewerRole } from "@/lib/auth";
+import { REGISTER_PAGE } from "@/lib/register-page";
 import { signOut } from "@/app/admin/actions";
 
 const LEADER_PAGES = ["/my-masjid", "/guide", "/login"];
@@ -10,13 +11,16 @@ const LEADER_PAGES = ["/my-masjid", "/guide", "/login"];
 /**
  * Shows the page only to invited people. Organizers and speakers may open every
  * page; a masjid's people have their own and the guide. Signed-out visitors
- * never get here (src/proxy.ts sends them to sign in), except on /login itself.
+ * never get here (src/proxy.ts sends them to sign in), except on /login and /register.
  * The database enforces the same rule, so this is about a helpful message.
  */
 export async function ViewerGate({ children }: { children: React.ReactNode }) {
   await connection(); // per-request: reading the session reads the clock
+  const path = (await headers()).get("x-path") ?? ""; // set only by src/proxy.ts
+  // A speaker's private link works whoever is signed in.
+  if (REGISTER_PAGE.test(path)) return children;
   const [{ email }, role] = await Promise.all([getSession(), viewerRole()]);
-  if (role === "leader" && !LEADER_PAGES.includes((await headers()).get("x-path") ?? "")) redirect("/my-masjid");
+  if (role === "leader" && !LEADER_PAGES.includes(path)) redirect("/my-masjid");
   if (!email || role) return children;
   return (
     <div className="mx-auto mt-6 max-w-md rounded-2xl border bg-card p-6 text-center sm:mt-12">

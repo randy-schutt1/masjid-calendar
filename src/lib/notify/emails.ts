@@ -25,6 +25,8 @@ export type Mail = {
     reason?: string | null;
     /** Mail about several open dates; starts_at is then the first. */
     dates?: { starts_at: string; ends_at: string; label: string; masjid: string }[];
+    /** Speakers with talks coming up and no email. token opens their /register page. */
+    missing?: { speaker_id: string; speaker: string; token: string; talks: number; starts_at: string; masjid: string | null }[];
   };
   /** A calendar invitation to attach, describing the talk as it stood then. */
   invite?: { method: "REQUEST" | "CANCEL"; sequence: number; talk: Mail["payload"] & { location?: string } } | null;
@@ -32,6 +34,8 @@ export type Mail = {
 
 const day = (iso: string) => formatDate(dateInZone(new Date(iso)), { weekday: "long", month: "long", day: "numeric" });
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+type Link = { label: string; url: string };
 
 export function renderEmail(mail: Mail, origin: string, siteName: string): { subject: string; text: string; html: string } | null {
   const p = mail.payload;
@@ -53,7 +57,7 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
     ...(dates.length > 12 ? [`And ${dates.length - 12} more.`] : []),
   ];
 
-  let subject: string, lines: string[], link: { label: string; url: string } | null;
+  let subject: string, lines: (string | Link)[], link: Link | null;
   switch (mail.kind) {
     case "ask":
     case "remind":
@@ -167,6 +171,22 @@ export function renderEmail(mail: Mail, origin: string, siteName: string): { sub
       lines = [`${who} said no to the date you suggested: ${masjid} on ${when}.`];
       link = schedule;
       break;
+    case "missing_email": {
+      const missing = p.missing ?? [];
+      if (!missing.length) return null;
+      subject = `No email saved for ${missing.length > 2 ? `${missing.length} speakers` : missing.map((m) => m.speaker).join(" and ")}`;
+      lines = [
+        "Without an email, a speaker gets no calendar invitations or reminders. Add it if you have it, or send them their own link to register.",
+        ...missing.flatMap((m) => [
+          `${m.speaker}: ${m.talks === 1 ? "1 talk" : `${m.talks} talks, the next`} on ${day(m.starts_at)}, ${formatTime(m.starts_at)}${m.masjid ? ` at ${m.masjid}` : ""}.`,
+          { label: `Add ${m.speaker}’s email`, url: `${origin}/admin/speakers/${m.speaker_id}` },
+          { label: `Link to send to ${m.speaker}`, url: `${origin}/register/${m.token}` },
+        ]),
+        "Send each link only to that speaker. You’ll hear again in a week if an email is still missing.",
+      ];
+      link = null;
+      break;
+    }
     default:
       return null;
   }
@@ -201,11 +221,11 @@ function renderInvited(mail: Mail, origin: string, siteName: string) {
   return { subject: oneLine(`Your link to ${siteName}`), ...body(lines, { label: "Open the calendar", url: origin }, siteName) };
 }
 
-function body(lines: string[], link: { label: string; url: string } | null, siteName: string) {
-  const text = [...lines, ...(link ? [`${link.label}: ${link.url}`] : []), siteName].join("\n\n");
+function body(lines: (string | Link)[], link: Link | null, siteName: string) {
+  const text = [...lines.map((l) => (typeof l === "string" ? l : `${l.label}: ${l.url}`)), ...(link ? [`${link.label}: ${link.url}`] : []), siteName].join("\n\n");
   const html = [
     '<div style="font-family:system-ui,sans-serif;font-size:16px;line-height:1.5;max-width:34rem">',
-    ...lines.map((l) => `<p>${esc(l)}</p>`),
+    ...lines.map((l) => (typeof l === "string" ? `<p>${esc(l)}</p>` : `<p>${esc(l.label)}:<br><a href="${esc(l.url)}">${esc(l.url)}</a></p>`)),
     link
       ? `<p><a href="${esc(link.url)}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#1f5f55;color:#ffffff;text-decoration:none">${esc(link.label)}</a></p>`
       : "",

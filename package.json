@@ -14,6 +14,7 @@
     "test:tour": "node e2e/tour.mjs",
     "test:ics": "node e2e/talk-ics.mjs",
     "test:confirm": "node e2e/masjid-confirm.mjs",
+    "test:register": "node e2e/register.mjs",
     "test:speakers": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON e2e/speakers.mjs",
     "test:organizer": "node e2e/organizer.mjs",
     "test:directions": "node e2e/talk-directions-run.mjs"
