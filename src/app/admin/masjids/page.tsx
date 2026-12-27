@@ -7,8 +7,7 @@ import { getSession } from "@/lib/auth";
 import { getSlots } from "@/lib/data";
 import { emailReady } from "@/lib/notify/send";
 import { one, type SearchParams } from "@/lib/params";
-import { describeSlot } from "@/lib/recurrence";
-import { formatTime, zonedToUtc } from "@/lib/time";
+import { describeSlot, slotTime } from "@/lib/recurrence";
 
 export const metadata = { title: "Masjids" };
 
@@ -23,7 +22,6 @@ export default function MasjidsPage({ searchParams }: PageProps<"/admin/masjids"
   );
 }
 
-const clock = (t: string) => formatTime(zonedToUtc("2026-01-05", t.slice(0, 5)));
 
 async function List({ searchParams }: { searchParams: SearchParams }) {
   await connection();
@@ -44,7 +42,7 @@ async function List({ searchParams }: { searchParams: SearchParams }) {
       ) : (
         <ul className="divide-y overflow-hidden rounded-xl border bg-card">
           {masjids.map((m) => {
-            const times = slots.filter((s) => s.active && s.masjid_id === m.id).map((s) => `${s.label}, ${describeSlot(s)} ${clock(s.start_time)}`);
+            const times = slots.filter((s) => s.active && s.masjid_id === m.id).map((s) => `${s.label}, ${describeSlot(s)} ${slotTime(s)}`);
             const yes = m.people.filter((p) => p.confirms).map((p) => p.name);
             return (
               <li key={m.id}>

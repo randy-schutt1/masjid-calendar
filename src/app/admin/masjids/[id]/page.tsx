@@ -11,8 +11,7 @@ import { getSlots } from "@/lib/data";
 import { ENTITIES } from "@/lib/entities";
 import { emailReady, siteOrigin } from "@/lib/notify/send";
 import { isUuid, type SearchParams } from "@/lib/params";
-import { describeSlot } from "@/lib/recurrence";
-import { formatTime, zonedToUtc } from "@/lib/time";
+import { describeSlot, slotTime } from "@/lib/recurrence";
 import { MasjidPeople, type Person } from "../people";
 
 export default function MasjidPage({ params, searchParams }: PageProps<"/admin/masjids/[id]">) {
@@ -25,7 +24,6 @@ export default function MasjidPage({ params, searchParams }: PageProps<"/admin/m
   );
 }
 
-const clock = (t: string) => formatTime(zonedToUtc("2026-01-05", t.slice(0, 5)));
 const back = <Link href="/admin/masjids" className="text-primary hover:underline">← Masjids</Link>;
 const h2 = "font-heading text-xl font-semibold";
 
@@ -67,7 +65,7 @@ async function Place({ params, searchParams }: { params: Promise<{ id: string }>
               {times.map((s) => (
                 <li key={s.id}>
                   <Link href={`/admin/slots/${s.id}`} className="flex min-h-12 items-center justify-between gap-3 px-4 py-2 hover:bg-muted/60">
-                    <span><span className="font-medium">{s.label}</span> <span className="text-sm text-muted-foreground">{describeSlot(s)} at {clock(s.start_time)}{!s.active && " · paused"}</span></span>
+                    <span><span className="font-medium">{s.label}</span> <span className="text-sm text-muted-foreground">{describeSlot(s)} at {slotTime(s)}{!s.active && " · paused"}</span></span>
                     <span className="text-sm text-primary">Change</span>
                   </Link>
                 </li>

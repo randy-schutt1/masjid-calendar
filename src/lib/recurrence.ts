@@ -1,7 +1,8 @@
 // Expands recurring slots ("every Friday 1:15pm khutbah") into dated
 // occurrences. Nothing is stored until an organizer fills an occurrence.
 
-import { addDays, daysBetween, partsOf, weekdayOf, zonedToUtc, type IsoDate } from "./time";
+import { afterMaghrib, type Place } from "./maghrib";
+import { addDays, daysBetween, formatTime, partsOf, weekdayOf, zonedToUtc, type IsoDate } from "./time";
 
 export type RecurringSlot = {
   id: string;
@@ -10,6 +11,9 @@ export type RecurringSlot = {
   kind: string;
   weekday: number; // 0 = Sunday
   start_time: string; // "HH:MM" or "HH:MM:SS"
+  /** Minutes after Maghrib begins at the masjid; start_time is then not used. */
+  after_maghrib?: number | null;
+  masjid?: Place | null;
   duration_min: number;
   frequency: "weekly" | "biweekly" | "monthly";
   week_of_month: number | null; // monthly: 1..4, 5 = last
@@ -24,6 +28,11 @@ export type SlotOccurrence = {
   startsAt: Date;
   endsAt: Date;
 };
+
+/** When a weekly time starts on a date. */
+export function slotStart(slot: Pick<RecurringSlot, "start_time" | "after_maghrib" | "masjid">, date: IsoDate, timeZone?: string): Date {
+  return afterMaghrib(date, slot.after_maghrib, slot.masjid) ?? zonedToUtc(date, slot.start_time.slice(0, 5), timeZone);
+}
 
 /** Which week of its month a date falls in (1-based), and whether it's the last one. */
 function weekOfMonth(date: IsoDate): { n: number; last: boolean } {
@@ -54,10 +63,9 @@ export function slotMatches(slot: RecurringSlot, date: IsoDate): boolean {
 export function expandSlot(slot: RecurringSlot, from: IsoDate, to: IsoDate, timeZone?: string): SlotOccurrence[] {
   const out: SlotOccurrence[] = [];
   const firstOffset = (slot.weekday - weekdayOf(from) + 7) % 7;
-  const hhmm = slot.start_time.slice(0, 5);
   for (let date = addDays(from, firstOffset); date <= to; date = addDays(date, 7)) {
     if (!slotMatches(slot, date)) continue;
-    const startsAt = zonedToUtc(date, hhmm, timeZone);
+    const startsAt = slotStart(slot, date, timeZone);
     out.push({ slot, date, startsAt, endsAt: new Date(startsAt.getTime() + slot.duration_min * 60_000) });
   }
   return out;
@@ -84,4 +92,10 @@ export function describeSlot(slot: Pick<RecurringSlot, "weekday" | "frequency" |
   if (slot.frequency === "biweekly") return `Every other ${day}`;
   const nth = ["", "1st", "2nd", "3rd", "4th", "Last"][slot.week_of_month ?? 1];
   return `${nth} ${day} of the month`;
+}
+
+/** "1:15 PM", or "Maghrib" / "15 min after Maghrib" for a time that moves with the sun. */
+export function slotTime(slot: Pick<RecurringSlot, "start_time" | "after_maghrib">): string {
+  if (slot.after_maghrib != null) return slot.after_maghrib ? `${slot.after_maghrib} min after Maghrib` : "Maghrib";
+  return formatTime(zonedToUtc("2026-01-05", slot.start_time.slice(0, 5)));
 }

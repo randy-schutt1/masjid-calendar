@@ -15,6 +15,7 @@
     "test:ics": "node e2e/talk-ics.mjs",
     "test:confirm": "node e2e/masjid-confirm.mjs",
     "test:join": "node e2e/join.mjs",
+    "test:maghrib": "node e2e/maghrib.mjs",
     "test:register": "node e2e/register.mjs",
     "test:speakers": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON e2e/speakers.mjs",
     "test:organizer": "node e2e/organizer.mjs",

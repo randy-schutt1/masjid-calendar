@@ -6,13 +6,14 @@ import { buttonVariants } from "@/components/ui/button";
 import { getSession } from "@/lib/auth";
 import type { Availability } from "@/lib/availability";
 import { rankCandidates } from "@/lib/candidates";
+import type { Place as Spot } from "@/lib/maghrib";
 import { getEvent, getEvents } from "@/lib/data";
 import { directionsUrl } from "@/lib/directions";
 import { siteOrigin } from "@/lib/notify/send";
-import { slotMatches, type RecurringSlot } from "@/lib/recurrence";
+import { slotMatches, slotStart, type RecurringSlot } from "@/lib/recurrence";
 import { findProblems, needsSpeaker, personName, whoSpeaks } from "@/lib/schedule";
 import { getSpeech } from "@/lib/speaking";
-import { addDays, dateInZone, formatDate, formatTime, isIsoDate, timeInZone, todayInZone, zonedToUtc } from "@/lib/time";
+import { addDays, dateInZone, formatDate, formatTime, isIsoDate, timeInZone, todayInZone } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { BookList, CancelTalk, SaidYes, SwapList } from "./buttons";
 import { PanelFrame } from "./panel-frame";
@@ -23,8 +24,8 @@ const day = (d: string) => formatDate(d, { weekday: "long", month: "long", day: 
 const short = (d: string) => formatDate(d, { weekday: "short", month: "short", day: "numeric" });
 const link = "inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-3";
 
-function When({ date, from, to, masjid }: { date: string; from: string; to: string; masjid: string }) {
-  return <p className="mt-1 mb-4 text-muted-foreground">{day(date)}, {formatTime(from)} – {formatTime(to)}<br />{masjid}</p>;
+function When({ date, from, to, masjid, maghrib }: { date: string; from: string; to: string; masjid: string; maghrib?: number | null }) {
+  return <p className="mt-1 mb-4 text-muted-foreground">{day(date)}, {formatTime(from)} – {formatTime(to)}{maghrib != null && ` · ${maghrib ? "after Maghrib" : "Maghrib"}`}<br />{masjid}</p>;
 }
 
 /** Who could speak then: free times, dates away and other talks all counted. */
@@ -64,22 +65,22 @@ const gone = (close: string, text: string) => <PanelFrame title="Not here any mo
 
 async function OpenPanel({ supabase, slotId, date, close, base }: { supabase: Client; slotId: string; date: string; close: string; base: string }) {
   const [{ data }, { data: taken }, { data: settings }, { data: people }] = await Promise.all([
-    supabase.from("recurring_slots").select("*, masjid:masjids(id, name, address, city, people:masjid_people(confirms))").eq("id", slotId).maybeSingle(),
+    supabase.from("recurring_slots").select("*, masjid:masjids(*, people:masjid_people(confirms))").eq("id", slotId).maybeSingle(),
     supabase.from("events").select("id").eq("slot_id", slotId).eq("slot_date", date).maybeSingle(),
     supabase.from("settings").select("tell_speakers, tell_leaders, tell_leaders_days").maybeSingle(),
     supabase.from("speaker_masjids").select("speaker_id, masjid_id"),
   ]);
-  const slot = data as (RecurringSlot & { masjid: Place & { people: { confirms: boolean }[] } }) | null;
+  const slot = data as (RecurringSlot & { masjid: Place & Spot & { people: { confirms: boolean }[] } }) | null;
   if (taken) return gone(close, "That date already has a talk. Close this and open it from the list.");
   if (!slot || !slotMatches(slot, date)) return gone(close, "That weekly time was changed or removed.");
-  const starts = zonedToUtc(date, String(slot.start_time).slice(0, 5));
+  const starts = slotStart(slot, date);
   const startsAt = starts.toISOString(), endsAt = new Date(starts.getTime() + slot.duration_min * 60_000).toISOString();
   const { free, notFree } = await candidates(supabase, { masjidId: slot.masjid_id, startsAt, endsAt });
   const willing = (people ?? []).filter((p) => p.masjid_id === slot.masjid_id).length;
   const map = directionsUrl(slot.masjid);
   return (
     <PanelFrame title={slot.label} close={close}>
-      <When date={date} from={startsAt} to={endsAt} masjid={slot.masjid.name} />
+      <When date={date} from={startsAt} to={endsAt} masjid={slot.masjid.name} maghrib={slot.after_maghrib} />
       <p className="mb-4 rounded-lg bg-open-slot px-3 py-2 text-sm text-open-slot-foreground">
         {willing === 0
           ? `No speaker yet, and nobody has chosen ${slot.masjid.name} to speak at, so nobody is told by email.`
@@ -131,7 +132,7 @@ async function TalkPanel({ supabase, id, change, close, base }: { supabase: Clie
 
   return (
     <PanelFrame title={e.title} close={close}>
-      <When date={date} from={e.starts_at} to={e.ends_at} masjid={e.masjid?.name ?? ""} />
+      <When date={date} from={e.starts_at} to={e.ends_at} masjid={e.masjid?.name ?? ""} maghrib={e.after_maghrib} />
       {problems.map((p) => <p key={p} className="mb-3 rounded-lg bg-gold-soft px-3 py-2 text-sm text-accent-foreground">{p}.</p>)}
       {!live && <p className="mb-3 rounded-lg bg-muted px-3 py-2 text-sm">Cancelled.</p>}
 

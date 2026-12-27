@@ -7,6 +7,7 @@ import { createClient as createSupabase } from "@supabase/supabase-js";
 import { createClient } from "./supabase/server";
 import { DB_SCHEMA } from "./supabase/schema";
 import { observancesBetween, type Observance, type ObservanceAdjustment } from "./hijri";
+import type { Place } from "./maghrib";
 import type { RecurringSlot } from "./recurrence";
 import { addDays, type IsoDate, zonedToUtc } from "./time";
 
@@ -74,6 +75,8 @@ export type TalkEvent = {
   series_id: string | null;
   slot_id: string | null;
   slot_date: string | null;
+  /** Minutes after Maghrib begins; starts_at is that date's real time. */
+  after_maghrib?: number | null;
   title: string;
   kind: EventKind;
   language: string | null;
@@ -199,10 +202,10 @@ export async function getSeriesEvents(id: string, client?: Client): Promise<Talk
   return (data ?? []) as TalkEvent[];
 }
 
-export async function getSlots(client?: Client): Promise<(RecurringSlot & { masjid: Pick<Masjid, "id" | "name" | "color"> | null })[]> {
-  const { data, error } = await (await viewer(client)).from("recurring_slots").select("*, masjid:masjids(id,name,color)").order("weekday").order("start_time");
+export async function getSlots(client?: Client): Promise<(RecurringSlot & { masjid: (Masjid & Place) | null })[]> {
+  const { data, error } = await (await viewer(client)).from("recurring_slots").select("*, masjid:masjids(*)").order("weekday").order("start_time");
   if (error) throw new Error(error.message);
-  return data as (RecurringSlot & { masjid: Pick<Masjid, "id" | "name" | "color"> | null })[];
+  return data as (RecurringSlot & { masjid: (Masjid & Place) | null })[];
 }
 
 /** Any linked event reserves its occurrence, including drafts and cancellations. */

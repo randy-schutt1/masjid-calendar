@@ -69,7 +69,7 @@ async function Talk({ params }: { params: Promise<{ id: string }> }) {
         <div>
           <dt className="text-muted-foreground">When</dt>
           <dd className="font-medium">{formatDate(day, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</dd>
-          <dd>{formatTime(e.starts_at)} – {formatTime(e.ends_at)}</dd>
+          <dd>{formatTime(e.starts_at)} – {formatTime(e.ends_at)}{e.after_maghrib != null && ` · ${e.after_maghrib ? "after Maghrib" : "Maghrib"}`}</dd>
           <dd className="text-muted-foreground">{formatHijri(toHijri(day))}</dd>
         </div>
         <div>

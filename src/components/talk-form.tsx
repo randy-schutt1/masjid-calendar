@@ -9,6 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { deleteTalk, findConflicts, saveTalk, type Conflict, type FormState } from "@/app/admin/actions";
 import { findTopicRepeatsFor } from "@/app/me/actions";
 import { KIND_OPTIONS } from "@/lib/entities";
+import { AFTER_MAGHRIB, afterMaghrib, type Place } from "@/lib/maghrib";
+import { formatTime, isIsoDate, timeInZone } from "@/lib/time";
 import type { RepeatNote } from "@/lib/topic-data";
 import { TopicRepeatCallout } from "./topic-repeat-callout";
 import { cn } from "@/lib/utils";
@@ -30,6 +32,7 @@ export type TalkValues = {
   end: string;
   status: string;
   notes: string;
+  after_maghrib: string;
 };
 
 const fmt = (iso: string) =>
@@ -51,7 +54,7 @@ export function TalkForm({
 }: {
   id: string | null;
   initial: TalkValues;
-  masjids: Option[];
+  masjids: (Option & { place: Place })[];
   speakers: Option[];
   topics: Option[];
   series: (Option & { speaker_id: string | null; masjid_id: string | null; topic_id: string | null })[];
@@ -67,14 +70,21 @@ export function TalkForm({
   const titleTouched = useRef(!!initial.title);
   const err = state.fieldErrors ?? {};
 
+  /** The start, when it follows Maghrib and the masjid and date are chosen. */
+  const followed = (t: TalkValues) =>
+    t.after_maghrib && isIsoDate(t.date) ? afterMaghrib(t.date, Number(t.after_maghrib), masjids.find((m) => m.value === t.masjid_id)?.place) : null;
+  const maghrib = followed(v);
+
   const set = (patch: Partial<TalkValues>) => {
     setDirty(true);
     setV((old) => {
       const merged = { ...old, ...patch };
+      const start = followed(merged);
+      if (start) merged.start = timeInZone(start);
       // Keep the end time the same length after the start moves.
-      if (patch.start && old.start && old.end) {
+      if (merged.start && merged.start !== old.start && old.start && old.end) {
         const len = (Number(old.end.slice(0, 2)) * 60 + Number(old.end.slice(3))) - (Number(old.start.slice(0, 2)) * 60 + Number(old.start.slice(3)));
-        if (len > 0) merged.end = addMinutes(patch.start, len);
+        if (len > 0) merged.end = addMinutes(merged.start, len);
       }
       // Suggest a title from the topic or series until the organizer types one.
       if (!titleTouched.current && (patch.topic_id !== undefined || patch.series_id !== undefined)) {
@@ -153,8 +163,17 @@ export function TalkForm({
       <fieldset className="grid gap-4 sm:grid-cols-3">
         <legend className="mb-3 text-sm font-semibold tracking-wide text-muted-foreground uppercase">When</legend>
         {field("date", "Date *", <Input id="t-date" type="date" name="date" required value={v.date} onChange={(e) => set({ date: e.target.value, slot_date: v.slot_id && e.target.value !== v.slot_date ? "" : v.slot_date, slot_id: v.slot_id && e.target.value !== v.slot_date ? "" : v.slot_id })} />)}
-        {field("start", "Starts *", <Input id="t-start" type="time" name="start" required value={v.start} onChange={(e) => set({ start: e.target.value })} />)}
+        {field("start", "Starts *", <Input id="t-start" type="time" name="start" required readOnly={!!maghrib} className={cn(maghrib && "bg-muted")} value={v.start} onChange={(e) => set({ start: e.target.value })} />)}
         {field("end", "Ends *", <Input id="t-end" type="time" name="end" required value={v.end} onChange={(e) => set({ end: e.target.value })} />)}
+        <div className="space-y-1.5 sm:col-span-3">
+          <Label htmlFor="t-after_maghrib">Follows Maghrib</Label>
+          {select("after_maghrib", AFTER_MAGHRIB, "No, use the start time")}
+          {v.after_maghrib && (
+            <p className="text-xs text-muted-foreground">
+              {maghrib ? `${formatTime(maghrib)} that day. It moves with sunset if you change the date or masjid.` : "Choose the masjid and date to see the time."}
+            </p>
+          )}
+        </div>
       </fieldset>
 
       {conflicts.length > 0 && (
